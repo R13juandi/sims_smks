@@ -128,30 +128,58 @@ class _TambahUserScreenState extends State<TambahUserScreen> {
     
     try {
       await FaceRecognitionService.instance.init();
-
       final picker = ImagePicker();
-      final foto = await picker.pickImage(
-        source: ImageSource.camera,
-        preferredCameraDevice: CameraDevice.front,
-        imageQuality: 60,
-      );
-      
-      if (foto == null) {
-        _showSnackBar('Pendaftaran wajah dibatalkan.', Colors.orange);
-        return;
+
+      // 🔥 PENDAFTARAN WAJAH 3 FOTO — dirata-rata jadi satu baseline yang lebih
+      // stabil, tahan variasi pencahayaan/sudut/ekspresi saat presensi harian.
+      const List<String> instruksi = [
+        'Foto 1 dari 3: hadap lurus ke kamera',
+        'Foto 2 dari 3: tetap hadap kamera, sedikit senyum',
+        'Foto 3 dari 3: hadap kamera, coba miringkan wajah sedikit',
+      ];
+      final List<List<double>> semuaEmbedding = [];
+      XFile? fotoUntukProfil;
+
+      for (int i = 0; i < 3; i++) {
+        if (mounted) _showSnackBar(instruksi[i], Colors.blue);
+
+        final foto = await picker.pickImage(
+          source: ImageSource.camera,
+          preferredCameraDevice: CameraDevice.front,
+          imageQuality: 60,
+        );
+
+        if (foto == null) {
+          _showSnackBar('Pendaftaran wajah dibatalkan.', Colors.orange);
+          return;
+        }
+
+        // 🔥 Foto pertama (hadap lurus ke kamera) otomatis dipakai sebagai
+        // foto profil juga, supaya Admin/TU tidak perlu upload foto terpisah.
+        if (i == 0) fotoUntukProfil = foto;
+
+        final inputImage = InputImage.fromFilePath(foto.path);
+        final faces = await detector.processImage(inputImage);
+
+        if (faces.isEmpty) throw 'Wajah tidak terdeteksi pada foto ke-${i + 1}, ulangi pendaftaran.';
+        if (faces.length > 1) throw 'Terdeteksi lebih dari satu wajah pada foto ke-${i + 1}, pastikan hanya satu orang di kamera.';
+
+        final embedding = await FaceRecognitionService.instance.getEmbedding(File(foto.path), faces.first);
+        if (embedding == null) throw 'Gagal memproses wajah pada foto ke-${i + 1}, coba ulangi.';
+
+        semuaEmbedding.add(embedding);
       }
 
-      final inputImage = InputImage.fromFilePath(foto.path);
-      final faces = await detector.processImage(inputImage);
+      final embeddingRataRata = FaceRecognitionService.instance.averageEmbeddings(semuaEmbedding);
 
-      if (faces.isEmpty) throw 'Wajah tidak terdeteksi, ulangi pengambilan foto.';
-      if (faces.length > 1) throw 'Terdeteksi lebih dari satu wajah, pastikan hanya satu orang di kamera.';
-
-      final embedding = await FaceRecognitionService.instance.getEmbedding(File(foto.path), faces.first);
-      if (embedding == null) throw 'Gagal memproses wajah, coba ulangi.';
-
-      setState(() => _faceEmbeddingBaru = embedding);
-      _showSnackBar('Wajah berhasil didaftarkan! Lanjutkan mengisi form.', Colors.green);
+      setState(() {
+        _faceEmbeddingBaru = embeddingRataRata;
+        // Hanya isi otomatis kalau Admin/TU belum sempat pilih foto profil manual sendiri
+        if (_fotoProfilBaru == null && fotoUntukProfil != null) {
+          _fotoProfilBaru = fotoUntukProfil;
+        }
+      });
+      _showSnackBar('Wajah berhasil didaftarkan dari 3 foto! Foto profil otomatis terisi dari foto pertama.', Colors.green);
       
     } catch (e) {
       _showSnackBar('Gagal mendaftarkan wajah: $e', Colors.red);

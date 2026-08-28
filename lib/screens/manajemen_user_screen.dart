@@ -60,32 +60,69 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
   // =========================================================================
   // 🔥 REKAYASA SISTEM: PENDAFTARAN WAJAH MENYUSUL (DEFERRED ENROLLMENT)
   // =========================================================================
-  Future<void> _updateWajahSiswaMenyusul(String userId, String namaSiswa) async {
+  Future<void> _updateWajahSiswaMenyusul(String userId, String namaSiswa, {String fotoProfilLama = ''}) async {
     setState(() => _isUpdatingFace = true);
     final detector = FaceDetector(options: FaceDetectorOptions(performanceMode: FaceDetectorMode.accurate));
     
     try {
       await FaceRecognitionService.instance.init();
       final picker = ImagePicker();
-      final foto = await picker.pickImage(source: ImageSource.camera, preferredCameraDevice: CameraDevice.front, imageQuality: 60);
-      
-      if (foto == null) {
-        if (mounted) PopupService.show(context, 'Pengambilan foto dibatalkan.', isSuccess: false, judul: 'Batal');
-        return;
+
+      // 🔥 PENDAFTARAN WAJAH 3 FOTO — dirata-rata jadi satu baseline yang lebih
+      // stabil, tahan variasi pencahayaan/sudut/ekspresi saat presensi harian.
+      final List<String> instruksi = [
+        'Foto 1 dari 3: minta $namaSiswa hadap lurus ke kamera',
+        'Foto 2 dari 3: tetap hadap kamera, sedikit senyum',
+        'Foto 3 dari 3: hadap kamera, coba miringkan wajah sedikit',
+      ];
+      final List<List<double>> semuaEmbedding = [];
+      XFile? fotoUntukProfil;
+
+      for (int i = 0; i < 3; i++) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(instruksi[i]), backgroundColor: Colors.blue));
+        }
+
+        final foto = await picker.pickImage(source: ImageSource.camera, preferredCameraDevice: CameraDevice.front, imageQuality: 60);
+
+        if (foto == null) {
+          if (mounted) PopupService.show(context, 'Pengambilan foto dibatalkan.', isSuccess: false, judul: 'Batal');
+          return;
+        }
+
+        if (i == 0) fotoUntukProfil = foto;
+
+        final inputImage = InputImage.fromFilePath(foto.path);
+        final faces = await detector.processImage(inputImage);
+
+        if (faces.isEmpty) throw 'Wajah tidak terdeteksi pada foto ke-${i + 1}, ulangi pengambilan foto.';
+        if (faces.length > 1) throw 'Terdeteksi lebih dari 1 wajah pada foto ke-${i + 1}. Pastikan hanya $namaSiswa di depan kamera.';
+
+        final embedding = await FaceRecognitionService.instance.getEmbedding(File(foto.path), faces.first);
+        if (embedding == null) throw 'Gagal mengekstraksi vektor wajah pada foto ke-${i + 1}, coba ulangi.';
+
+        semuaEmbedding.add(embedding);
       }
 
-      final inputImage = InputImage.fromFilePath(foto.path);
-      final faces = await detector.processImage(inputImage);
+      final embeddingRataRata = FaceRecognitionService.instance.averageEmbeddings(semuaEmbedding);
+      final encodedString = FaceRecognitionService.instance.encodeEmbedding(embeddingRataRata);
 
-      if (faces.isEmpty) throw 'Wajah tidak terdeteksi, ulangi pengambilan foto.';
-      if (faces.length > 1) throw 'Terdeteksi lebih dari 1 wajah. Pastikan hanya $namaSiswa di depan kamera.';
+      Map<String, dynamic> updates = {'face_baseline': encodedString};
 
-      final embedding = await FaceRecognitionService.instance.getEmbedding(File(foto.path), faces.first);
-      if (embedding == null) throw 'Gagal mengekstraksi vektor wajah, coba ulangi.';
-
-      final encodedString = FaceRecognitionService.instance.encodeEmbedding(embedding);
+      // 🔥 Kalau siswa ini belum punya foto profil sama sekali, otomatis isi
+      // dari foto pertama pendaftaran wajah (hadap lurus) — hemat langkah manual.
+      if (fotoProfilLama.isEmpty && fotoUntukProfil != null) {
+        try {
+          final ext = fotoUntukProfil.path.split('.').last;
+          final namaFile = 'PROFIL_${userId}_${DateTime.now().millisecondsSinceEpoch}.$ext';
+          await _supabase.storage.from('foto_profil').upload(namaFile, File(fotoUntukProfil.path));
+          updates['foto_profil'] = _supabase.storage.from('foto_profil').getPublicUrl(namaFile);
+        } catch (e) {
+          debugPrint('Gagal upload foto profil otomatis: $e');
+        }
+      }
       
-      await _supabase.from('profiles').update({'face_baseline': encodedString}).eq('id', userId);
+      await _supabase.from('profiles').update(updates).eq('id', userId);
       
       if (!mounted) return;
       Navigator.pop(context); // Tutup dialog edit
@@ -93,7 +130,7 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
       
       PopupService.show(
         context, 
-        'Biometrik wajah untuk $namaSiswa sukses didaftarkan dan diaktifkan!', 
+        'Biometrik wajah untuk $namaSiswa sukses didaftarkan dari 3 foto dan diaktifkan!', 
         isSuccess: true, 
         judul: 'Biometrik Aktif'
       );
@@ -335,7 +372,7 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
                                   ),
                                   onPressed: _isUpdatingFace 
                                       ? null 
-                                      : () => _updateWajahSiswaMenyusul(user['id'], user['full_name'] ?? 'Siswa'),
+                                      : () => _updateWajahSiswaMenyusul(user['id'], user['full_name'] ?? 'Siswa', fotoProfilLama: (user['foto_profil'] ?? '').toString()),
                                   icon: _isUpdatingFace 
                                       ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                                       : const Icon(Icons.camera_alt_rounded, size: 18),

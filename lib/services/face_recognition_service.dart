@@ -140,6 +140,24 @@ class FaceRecognitionService {
     return cosineSimilarity(embeddingBaru, embeddingBaseline) >= threshold;
   }
 
+  /// 🔥 Merata-ratakan beberapa embedding (mis. dari 3 foto pendaftaran wajah
+  /// dengan sudut/pencahayaan sedikit berbeda) menjadi satu baseline yang lebih
+  /// stabil & tahan terhadap variasi kondisi saat presensi harian.
+  List<double> averageEmbeddings(List<List<double>> embeddings) {
+    if (embeddings.isEmpty) return [];
+    final int dim = embeddings.first.length;
+    final List<double> hasil = List.filled(dim, 0.0);
+    for (final emb in embeddings) {
+      for (int i = 0; i < dim; i++) {
+        hasil[i] += emb[i];
+      }
+    }
+    for (int i = 0; i < dim; i++) {
+      hasil[i] /= embeddings.length;
+    }
+    return hasil;
+  }
+
   // ---------- Utilitas simpan/baca embedding dari kolom teks Supabase ----------
 
   String encodeEmbedding(List<double> embedding) => jsonEncode(embedding);
