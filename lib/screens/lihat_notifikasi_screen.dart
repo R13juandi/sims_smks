@@ -1,8 +1,3 @@
-// =========================================================================
-// LOKASI FILE: lib/screens/lihat_notifikasi_screen.dart  (FILE BARU)
-// Dipakai oleh Siswa & Guru untuk melihat notifikasi (rapat/libur) yang
-// dikirim Admin lewat NotifikasiScreen.
-// =========================================================================
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
@@ -18,6 +13,7 @@ class _LihatNotifikasiScreenState extends State<LihatNotifikasiScreen> {
   final _supabase = Supabase.instance.client;
   bool _isLoading = true;
   List<Map<String, dynamic>> _listNotifikasi = [];
+  String? _errorMessage; // 🔥 supaya kalau gagal fetch, ada pesan jelas ke layar
 
   @override
   void initState() {
@@ -26,7 +22,7 @@ class _LihatNotifikasiScreenState extends State<LihatNotifikasiScreen> {
   }
 
   Future<void> _fetchNotifikasi() async {
-    setState(() => _isLoading = true);
+    setState(() { _isLoading = true; _errorMessage = null; });
     try {
       final res = await _supabase
           .from('pengumuman')
@@ -36,6 +32,7 @@ class _LihatNotifikasiScreenState extends State<LihatNotifikasiScreen> {
       _listNotifikasi = List<Map<String, dynamic>>.from(res as List);
     } catch (e) {
       debugPrint('Gagal memuat notifikasi: $e');
+      _errorMessage = 'Gagal memuat notifikasi. Coba tarik ke bawah untuk muat ulang.\n($e)';
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -55,7 +52,16 @@ class _LihatNotifikasiScreenState extends State<LihatNotifikasiScreen> {
         onRefresh: _fetchNotifikasi,
         child: _isLoading
             ? const Center(child: CircularProgressIndicator(color: Color(0xFF1E3A8A)))
-            : _listNotifikasi.isEmpty
+            : _errorMessage != null
+                ? ListView(
+                    children: [
+                      const SizedBox(height: 100),
+                      Icon(Icons.error_outline_rounded, size: 48, color: Colors.red.shade300),
+                      const SizedBox(height: 12),
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 32), child: Text(_errorMessage!, textAlign: TextAlign.center, style: TextStyle(color: Colors.red.shade700, fontSize: 12))),
+                    ],
+                  )
+                : _listNotifikasi.isEmpty
                 ? ListView(
                     children: const [
                       SizedBox(height: 120),

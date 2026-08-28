@@ -1434,31 +1434,57 @@ class _AdminAdministrasiScreenState extends State<AdminAdministrasiScreen> with 
             ? const Center(child: CircularProgressIndicator(color: Color(0xFF1E40AF))) 
             : _listLaporanSemester.isEmpty 
               ? const Center(child: Text('Belum ada transaksi lunas di semester ini.', style: TextStyle(color: Colors.grey))) 
-              : ListView.builder(
-                  padding: const EdgeInsets.all(20), itemCount: _listLaporanSemester.length,
-                  itemBuilder: (context, index) {
-                    final b = _listLaporanSemester[index]; 
-                    final tgl = DateFormat('dd MMM yyyy - HH:mm').format(DateTime.parse(b['tanggal_bayar']).toLocal());
-                    final nama = b['profiles'] != null ? b['profiles']['full_name'] : 'Unknown';
-                    final kelas = b['profiles'] != null ? b['profiles']['kelas'] : '-';
-                    final fotoProfil = b['profiles'] != null ? b['profiles']['foto_profil'] ?? '' : '';
-
-                    return Card(
-                      elevation: 0, margin: const EdgeInsets.only(bottom: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: Colors.grey.shade200)),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: ListTile(
-                          leading: CircleAvatar(radius: 22, backgroundColor: Colors.green.shade50, backgroundImage: fotoProfil.isNotEmpty ? NetworkImage(fotoProfil) : null, child: fotoProfil.isEmpty ? const Icon(Icons.monetization_on, color: Colors.green) : null),
-                          title: Text(nama, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                          subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const SizedBox(height: 4), Text('Kelas $kelas | $tgl', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)), const SizedBox(height: 2), Text('${b['jenis_pembayaran']} ${b['bulan_tagihan'] != '-' ? '(${b['bulan_tagihan']})' : ''}', style: TextStyle(fontSize: 12, color: Colors.blue.shade900, fontWeight: FontWeight.bold))]),
-                          trailing: Text(formatter.format(b['nominal'] ?? 0), style: TextStyle(color: Colors.green.shade700, fontWeight: FontWeight.w900, fontSize: 16)),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+              : _buildLaporanSemesterPerKelas(formatter),
         ),
       ],
+    );
+  }
+
+  // 🔥 Laporan Semester sekarang di-folder-kan per kelas dulu (bukan langsung
+  // daftar nama siswa memanjang), supaya lebih ringkas kalau siswanya banyak.
+  Widget _buildLaporanSemesterPerKelas(NumberFormat formatter) {
+    Map<String, List<Map<String, dynamic>>> groupedKelas = {};
+    for (final b in _listLaporanSemester) {
+      final kelas = (b['profiles'] != null ? b['profiles']['kelas'] : null)?.toString() ?? 'Tanpa Kelas';
+      groupedKelas.putIfAbsent(kelas, () => []).add(b);
+    }
+    final sortedKelas = groupedKelas.keys.toList()..sort();
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(20),
+      itemCount: sortedKelas.length,
+      itemBuilder: (context, index) {
+        final kelas = sortedKelas[index];
+        final listTransaksiKelas = groupedKelas[kelas]!;
+        int subtotalKelas = 0;
+        for (final b in listTransaksiKelas) {
+          subtotalKelas += int.tryParse(b['nominal'].toString()) ?? 0;
+        }
+
+        return Card(
+          elevation: 0, margin: const EdgeInsets.only(bottom: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Colors.grey.shade300)),
+          child: ExpansionTile(
+            leading: const Icon(Icons.folder_rounded, color: Colors.amber, size: 32),
+            title: Text('Kelas $kelas', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF0F172A))),
+            subtitle: Text('${listTransaksiKelas.length} siswa sudah bayar • ${formatter.format(subtotalKelas)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            children: listTransaksiKelas.map((b) {
+              final tgl = DateFormat('dd MMM yyyy - HH:mm').format(DateTime.parse(b['tanggal_bayar']).toLocal());
+              final nama = b['profiles'] != null ? b['profiles']['full_name'] : 'Unknown';
+              final fotoProfil = b['profiles'] != null ? b['profiles']['foto_profil'] ?? '' : '';
+
+              return Container(
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.shade100))),
+                child: ListTile(
+                  leading: CircleAvatar(radius: 20, backgroundColor: Colors.green.shade50, backgroundImage: fotoProfil.isNotEmpty ? NetworkImage(fotoProfil) : null, child: fotoProfil.isEmpty ? const Icon(Icons.monetization_on, color: Colors.green) : null),
+                  title: Text(nama, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const SizedBox(height: 2), Text(tgl, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500)), const SizedBox(height: 2), Text('${b['jenis_pembayaran']} ${b['bulan_tagihan'] != '-' ? '(${b['bulan_tagihan']})' : ''}', style: TextStyle(fontSize: 11, color: Colors.blue.shade900, fontWeight: FontWeight.bold))]),
+                  trailing: Text(formatter.format(b['nominal'] ?? 0), style: TextStyle(color: Colors.green.shade700, fontWeight: FontWeight.w900, fontSize: 14)),
+                ),
+              );
+            }).toList(),
+          ),
+        );
+      },
     );
   }
 }
@@ -1754,7 +1780,7 @@ class _KehadiranGuruScreenState extends State<KehadiranGuruScreen> {
         appBar: AppBar(
           title: Text(isKepsek ? 'Pantauan Kehadiran Guru' : 'Kehadiran & Izin Guru', style: const TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold)),
           backgroundColor: Colors.white, elevation: 0.5, leading: IconButton(icon: const Icon(Icons.arrow_back, color: Colors.black), onPressed: () => Navigator.pop(context)),
-          bottom: TabBar(labelColor: Colors.teal.shade900, indicatorColor: Colors.teal.shade900, tabs: const [Tab(text: 'Daftar Hari Ini'), Tab(text: 'Histori Izin/Sakit')]),
+          bottom: TabBar(labelColor: Colors.teal.shade900, indicatorColor: Colors.teal.shade900, labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold), tabs: const [Tab(text: 'Input Hari Ini'), Tab(text: 'Histori Izin/Sakit/Alfa')]),
         ),
         body: _isLoading 
           ? const Center(child: CircularProgressIndicator(color: Colors.teal)) 
@@ -1769,57 +1795,120 @@ class _KehadiranGuruScreenState extends State<KehadiranGuruScreen> {
       return (g['full_name'] ?? '').toString().toLowerCase().contains(_searchQuery);
     }).toList();
 
+    // 🔥 Ringkasan status hari ini, biar Admin/Kepsek langsung lihat gambaran umum
+    int cHadir = 0, cIzin = 0, cSakit = 0, cAlfa = 0;
+    for (final g in _listGuru) {
+      switch (_statusGuru[g['id'].toString()] ?? 'Hadir') {
+        case 'Hadir': cHadir++; break;
+        case 'Izin': cIzin++; break;
+        case 'Sakit': cSakit++; break;
+        case 'Alfa': cAlfa++; break;
+      }
+    }
+
     return Column(
       children: [
         Container(
-          padding: const EdgeInsets.all(20), color: Colors.white,
-          child: TextField(decoration: InputDecoration(hintText: 'Cari Nama Guru...', prefixIcon: const Icon(Icons.search, color: Colors.grey), filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(vertical: 0)), onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase())),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          color: Colors.white,
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  _buildStatChip('Hadir', cHadir, Colors.green),
+                  const SizedBox(width: 8),
+                  _buildStatChip('Izin', cIzin, Colors.orange),
+                  const SizedBox(width: 8),
+                  _buildStatChip('Sakit', cSakit, Colors.blue),
+                  const SizedBox(width: 8),
+                  _buildStatChip('Alfa', cAlfa, Colors.red),
+                ],
+              ),
+              const SizedBox(height: 14),
+              TextField(decoration: InputDecoration(hintText: 'Cari Nama Guru...', prefixIcon: const Icon(Icons.search, color: Colors.grey, size: 20), filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(vertical: 0), isDense: true), onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase())),
+            ],
+          ),
         ),
         Expanded(
           child: filteredGuru.isEmpty ? const Center(child: Text('Data guru tidak ditemukan.', style: TextStyle(color: Colors.grey))) : ListView.builder(
-            padding: const EdgeInsets.all(20), itemCount: filteredGuru.length,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16), itemCount: filteredGuru.length,
             itemBuilder: (context, index) {
               final g = filteredGuru[index]; final gId = g['id'].toString(); final currentStatus = _statusGuru[gId] ?? 'Hadir';
-              String fotoProfil = g['foto_profil'] ?? ''; 
+              String fotoProfil = g['foto_profil'] ?? '';
+              final Map<String, Color> warnaStatus = {'Hadir': Colors.green, 'Izin': Colors.orange, 'Sakit': Colors.blue, 'Alfa': Colors.red};
+              final Map<String, IconData> ikonStatus = {'Hadir': Icons.check_circle_rounded, 'Izin': Icons.event_note_rounded, 'Sakit': Icons.local_hospital_rounded, 'Alfa': Icons.cancel_rounded};
+              final activeColor = warnaStatus[currentStatus]!;
 
-              return Card(
-                elevation: 0, margin: const EdgeInsets.only(bottom: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Colors.grey.shade200)),
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white, borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: activeColor.withOpacity(0.25), width: 1.4),
+                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 8, offset: const Offset(0, 3))],
+                ),
                 child: Padding(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(children: [
-                        CircleAvatar(
-                          radius: 24,
-                          backgroundColor: const Color(0xFFE6FFFA), 
-                          backgroundImage: fotoProfil.isNotEmpty ? NetworkImage(fotoProfil) : null,
-                          child: fotoProfil.isEmpty ? const Icon(Icons.supervisor_account_rounded, color: Colors.teal) : null,
-                        ), 
-                        const SizedBox(width: 16), 
-                        Expanded(child: Text(g['full_name'] ?? '-', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)))
+                        Stack(
+                          children: [
+                            CircleAvatar(
+                              radius: 24,
+                              backgroundColor: const Color(0xFFE6FFFA),
+                              backgroundImage: fotoProfil.isNotEmpty ? NetworkImage(fotoProfil) : null,
+                              child: fotoProfil.isEmpty ? const Icon(Icons.supervisor_account_rounded, color: Colors.teal) : null,
+                            ),
+                            Positioned(
+                              right: -2, bottom: -2,
+                              child: Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                                child: Icon(ikonStatus[currentStatus], size: 16, color: activeColor),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(g['full_name'] ?? '-', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                              const SizedBox(height: 2),
+                              Text(currentStatus, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: activeColor)),
+                            ],
+                          ),
+                        ),
                       ]),
-                      const SizedBox(height: 16),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
+                      const SizedBox(height: 14),
+                      // 🔥 Segmented control (gantinya ChoiceChip yang scroll horizontal) — lebih rapi & tidak perlu geser
+                      Container(
+                        decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.all(4),
                         child: Row(
                           children: ['Hadir', 'Izin', 'Sakit', 'Alfa'].map((status) {
-                            bool isSelected = currentStatus == status; Color activeColor = Colors.blue; if (status == 'Hadir') activeColor = Colors.green; else if (status == 'Alfa') activeColor = Colors.red; else if (status == 'Izin') activeColor = Colors.orange;
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 10),
-                              child: ChoiceChip(
-                                label: Text(status, style: TextStyle(color: isSelected ? Colors.white : Colors.black87, fontSize: 13, fontWeight: FontWeight.bold)),
-                                selected: isSelected, selectedColor: activeColor,
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                onSelected: isKepsek ? null : (val) { if (val) setState(() => _statusGuru[gId] = status); },
+                            bool isSelected = currentStatus == status;
+                            final c = warnaStatus[status]!;
+                            return Expanded(
+                              child: GestureDetector(
+                                onTap: isKepsek ? null : () => setState(() => _statusGuru[gId] = status),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 150),
+                                  padding: const EdgeInsets.symmetric(vertical: 9),
+                                  decoration: BoxDecoration(color: isSelected ? c : Colors.transparent, borderRadius: BorderRadius.circular(9)),
+                                  alignment: Alignment.center,
+                                  child: Text(status, style: TextStyle(color: isSelected ? Colors.white : Colors.grey.shade600, fontSize: 12, fontWeight: FontWeight.bold)),
+                                ),
                               ),
                             );
                           }).toList(),
                         ),
                       ),
                       if (currentStatus == 'Izin' || currentStatus == 'Sakit') ...[
-                        const SizedBox(height: 16),
-                        TextField(enabled: !isKepsek, controller: _keteranganGuru[gId], decoration: InputDecoration(labelText: 'Keterangan (Surat/Alasan)', labelStyle: const TextStyle(fontSize: 13), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12))),
+                        const SizedBox(height: 12),
+                        TextField(enabled: !isKepsek, controller: _keteranganGuru[gId], style: const TextStyle(fontSize: 13), decoration: InputDecoration(labelText: 'Keterangan (Surat/Alasan)', labelStyle: const TextStyle(fontSize: 12), filled: true, fillColor: const Color(0xFFF8FAFC), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade200)), contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12))),
                       ]
                     ],
                   ),
@@ -1830,9 +1919,25 @@ class _KehadiranGuruScreenState extends State<KehadiranGuruScreen> {
         ),
         if (!isKepsek) Container(
           padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))]),
-          child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.teal.shade700, foregroundColor: Colors.white, minimumSize: const Size(double.infinity, 56), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), onPressed: _simpanKehadiranGuru, icon: const Icon(Icons.save_rounded), label: const Text('SIMPAN KEHADIRAN HARI INI', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.5, fontSize: 15))),
+          child: ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: Colors.teal.shade700, foregroundColor: Colors.white, minimumSize: const Size(double.infinity, 56), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))), onPressed: _simpanKehadiranGuru, icon: const Icon(Icons.save_rounded), label: const Text('SIMPAN KEHADIRAN HARI INI', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.5, fontSize: 15))),
         ),
       ],
+    );
+  }
+
+  Widget _buildStatChip(String label, int count, Color color) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(color: color.withOpacity(0.08), borderRadius: BorderRadius.circular(12), border: Border.all(color: color.withOpacity(0.2))),
+        child: Column(
+          children: [
+            Text('$count', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: color)),
+            const SizedBox(height: 1),
+            Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: color.withOpacity(0.8))),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1853,9 +1958,24 @@ class _KehadiranGuruScreenState extends State<KehadiranGuruScreen> {
     return Column(
       children: [
         Container(
-          padding: const EdgeInsets.all(20), color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16), color: Colors.white,
           child: Column(
             children: [
+              // 🔥 Info banner: jelaskan kenapa "Hadir" tidak muncul di histori (jawab pertanyaan yang sering muncul)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(12)),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.info_outline_rounded, size: 18, color: Colors.blue.shade700),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text('Histori ini hanya menampilkan Izin, Sakit, dan Alfa. Status "Hadir" tidak dicatat di sini karena dianggap kondisi normal harian.', style: TextStyle(fontSize: 11.5, color: Colors.blue.shade900))),
+                  ],
+                ),
+              ),
               Row(
                 children: [
                   Expanded(
@@ -1877,36 +1997,44 @@ class _KehadiranGuruScreenState extends State<KehadiranGuruScreen> {
                         }
                       },
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                        decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.grey.shade300)),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(12)),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              _filterTanggalMulai == null 
-                                  ? 'Filter Rentang Tanggal' 
-                                  : '${DateFormat('dd/MM/yy').format(_filterTanggalMulai!)} - ${DateFormat('dd/MM/yy').format(_filterTanggalSelesai!)}',
-                              style: TextStyle(fontSize: 13, color: _filterTanggalMulai == null ? Colors.grey : Colors.black, fontWeight: FontWeight.bold),
+                            Expanded(
+                              child: Text(
+                                _filterTanggalMulai == null 
+                                    ? 'Filter Rentang Tanggal' 
+                                    : '${DateFormat('dd/MM/yy').format(_filterTanggalMulai!)} - ${DateFormat('dd/MM/yy').format(_filterTanggalSelesai!)}',
+                                style: TextStyle(fontSize: 12.5, color: _filterTanggalMulai == null ? Colors.grey.shade600 : Colors.black87, fontWeight: FontWeight.bold),
+                              ),
                             ),
-                            const Icon(Icons.calendar_month, size: 18, color: Colors.grey),
+                            const Icon(Icons.calendar_month_rounded, size: 18, color: Colors.grey),
                           ],
                         ),
                       ),
                     ),
                   ),
-                  if (_filterTanggalMulai != null)
+                  if (_filterTanggalMulai != null) ...[
+                    const SizedBox(width: 6),
                     IconButton(
-                      icon: const Icon(Icons.clear, color: Colors.red),
+                      icon: const Icon(Icons.clear_rounded, color: Colors.red, size: 20),
                       onPressed: () => setState(() { _filterTanggalMulai = null; _filterTanggalSelesai = null; }),
-                    )
+                    ),
+                  ]
                 ],
               ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                value: _filterStatus,
-                decoration: InputDecoration(filled: true, fillColor: Colors.grey.shade50, isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none)),
-                items: _opsiStatus.map((s) => DropdownMenuItem(value: s, child: Text(s, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)))).toList(),
-                onChanged: (val) => setState(() => _filterStatus = val!),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: DropdownButtonFormField<String>(
+                  value: _filterStatus,
+                  isExpanded: true,
+                  decoration: InputDecoration(filled: true, fillColor: const Color(0xFFF1F5F9), isDense: true, contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none)),
+                  items: _opsiStatus.map((s) => DropdownMenuItem(value: s, child: Text(s, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)))).toList(),
+                  onChanged: (val) => setState(() => _filterStatus = val!),
+                ),
               ),
             ],
           ),
@@ -1914,9 +2042,9 @@ class _KehadiranGuruScreenState extends State<KehadiranGuruScreen> {
         
         Expanded(
           child: filteredHistori.isEmpty 
-              ? const Center(child: Text('Tidak ada riwayat pada filter ini.', style: TextStyle(color: Colors.grey)))
+              ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.event_available_rounded, size: 44, color: Colors.grey.shade300), const SizedBox(height: 10), const Text('Tidak ada riwayat pada filter ini.', style: TextStyle(color: Colors.grey))]))
               : ListView.builder(
-                  padding: const EdgeInsets.all(20), itemCount: filteredHistori.length,
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16), itemCount: filteredHistori.length,
                   itemBuilder: (context, index) {
                     final h = filteredHistori[index]; 
                     final nama = h['profiles'] != null ? h['profiles']['full_name'] : 'Nama Tidak Diketahui'; 
@@ -1925,24 +2053,50 @@ class _KehadiranGuruScreenState extends State<KehadiranGuruScreen> {
                     final status = h['status'] ?? '-'; 
                     final ket = h['keterangan'] ?? '-';
                     
-                    Color warnaStatus = Colors.blue; 
-                    if (status == 'Sakit') warnaStatus = Colors.blue; 
-                    if (status == 'Izin') warnaStatus = Colors.orange; 
-                    if (status == 'Alfa') warnaStatus = Colors.red;
+                    Color warnaStatus = Colors.blue; IconData ikon = Icons.local_hospital_rounded;
+                    if (status == 'Sakit') { warnaStatus = Colors.blue; ikon = Icons.local_hospital_rounded; }
+                    if (status == 'Izin') { warnaStatus = Colors.orange; ikon = Icons.event_note_rounded; }
+                    if (status == 'Alfa') { warnaStatus = Colors.red; ikon = Icons.cancel_rounded; }
 
-                    return Card(
-                      elevation: 0, margin: const EdgeInsets.only(bottom: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Colors.grey.shade200)),
+                    String tglRapi = tgl;
+                    try { tglRapi = DateFormat('dd MMM yyyy', 'id_ID').format(DateTime.parse(tgl)); } catch (_) {}
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.shade200)),
                       child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                         leading: CircleAvatar(
                           radius: 22,
-                          backgroundColor: warnaStatus.withOpacity(0.15), 
+                          backgroundColor: warnaStatus.withOpacity(0.12), 
                           backgroundImage: fotoProfil.isNotEmpty ? NetworkImage(fotoProfil) : null,
-                          child: fotoProfil.isEmpty ? Icon(Icons.info_outline, color: warnaStatus) : null,
+                          child: fotoProfil.isEmpty ? Icon(ikon, color: warnaStatus, size: 20) : null,
                         ),
-                        title: Text(nama, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const SizedBox(height: 6), Text('Tanggal: $tgl', style: const TextStyle(fontSize: 12, color: Colors.black87, fontWeight: FontWeight.w500)), const SizedBox(height: 2), Text('Keterangan: $ket', style: const TextStyle(fontSize: 12, color: Colors.grey))]),
-                        trailing: Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: warnaStatus.withOpacity(0.1), borderRadius: BorderRadius.circular(8)), child: Text(status, style: TextStyle(color: warnaStatus, fontWeight: FontWeight.bold, fontSize: 13))),
+                        title: Text(nama, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Row(children: [
+                            Icon(Icons.calendar_today_rounded, size: 11, color: Colors.grey.shade500),
+                            const SizedBox(width: 4),
+                            Text(tglRapi, style: const TextStyle(fontSize: 11.5, color: Colors.black54, fontWeight: FontWeight.w500)),
+                          ]),
+                        ),
+                        isThreeLine: false,
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: warnaStatus.withOpacity(0.1), borderRadius: BorderRadius.circular(8)), child: Text(status, style: TextStyle(color: warnaStatus, fontWeight: FontWeight.bold, fontSize: 11.5))),
+                          ],
+                        ),
+                        onTap: ket == '-' || ket.isEmpty ? null : () {
+                          showDialog(context: context, builder: (ctx) => AlertDialog(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            title: Text('Keterangan $nama', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                            content: Text(ket),
+                            actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Tutup'))],
+                          ));
+                        },
                       ),
                     );
                   },

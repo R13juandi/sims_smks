@@ -14,6 +14,7 @@ class _DetailAlumniScreenState extends State<DetailAlumniScreen> with SingleTick
   final _supabase = Supabase.instance.client;
   late TabController _tabController;
   bool _isLoading = true;
+  String? _errorMessage; // 🔥 supaya kalau gagal fetch, ada pesan jelas ke layar (bukan diam-diam kosong)
 
   // Riwayat kelas per tahun ajaran (kelas 10 s.d. 12)
   List<Map<String, dynamic>> _riwayatKelas = [];
@@ -104,6 +105,7 @@ class _DetailAlumniScreenState extends State<DetailAlumniScreen> with SingleTick
       }
     } catch (e) {
       debugPrint('Gagal memuat data alumni: $e');
+      if (mounted) _errorMessage = 'Gagal memuat sebagian data alumni: $e';
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -151,13 +153,28 @@ class _DetailAlumniScreenState extends State<DetailAlumniScreen> with SingleTick
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: Color(0xFF1E40AF)))
-          : TabBarView(
-              controller: _tabController,
+          : Column(
               children: [
-                _buildTabBiodata(a, tglLahir),
-                _buildTabRiwayatKelas(),
-                _buildTabNilai(),
-                _buildTabAbsensi(),
+                if (_errorMessage != null)
+                  Container(
+                    width: double.infinity, color: Colors.red.shade50, padding: const EdgeInsets.all(12),
+                    child: Row(children: [
+                      Icon(Icons.error_outline_rounded, color: Colors.red.shade700, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(_errorMessage!, style: TextStyle(color: Colors.red.shade900, fontSize: 11.5))),
+                    ]),
+                  ),
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildTabBiodata(a, tglLahir),
+                      _buildTabRiwayatKelas(),
+                      _buildTabNilai(),
+                      _buildTabAbsensi(),
+                    ],
+                  ),
+                ),
               ],
             ),
     );

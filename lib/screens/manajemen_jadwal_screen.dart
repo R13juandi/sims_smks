@@ -109,6 +109,18 @@ class _ManajemenJadwalScreenState extends State<ManajemenJadwalScreen> {
     }
   }
 
+  // 🔥 Urutan yang benar secara kronologis: tahun ajaran terbaru dulu, dan dalam
+  // satu tahun ajaran, Genap (Jan-Jun) itu SETELAH Ganjil (Jul-Des) secara waktu.
+  // "(Aktif)" selalu dipaksa nomor 1 di paling atas, apapun periode-nya.
+  int _sortKeyPeriode(String periode) {
+    final match = RegExp(r'(Ganjil|Genap)\s+(\d{4})/(\d{4})').firstMatch(periode);
+    if (match == null) return -999999;
+    final semester = match.group(1);
+    final startYear = int.tryParse(match.group(2) ?? '0') ?? 0;
+    final semesterUrutan = semester == 'Genap' ? 2 : 1;
+    return (startYear * 10) + semesterUrutan;
+  }
+
   void _extractPeriodeDariData() {
     Set<String> periods = {};
     
@@ -135,7 +147,13 @@ class _ManajemenJadwalScreenState extends State<ManajemenJadwalScreen> {
     }
     
     List<String> finalPeriods = periods.toList();
-    finalPeriods.sort((a, b) => b.compareTo(a));
+    // Urutkan kronologis (terbaru dulu), lalu paksa "(Aktif)" ke posisi teratas.
+    finalPeriods.sort((a, b) => _sortKeyPeriode(b).compareTo(_sortKeyPeriode(a)));
+    finalPeriods.sort((a, b) {
+      if (a.contains('(Aktif)')) return -1;
+      if (b.contains('(Aktif)')) return 1;
+      return 0;
+    });
 
     if (finalPeriods.isEmpty) {
       finalPeriods.add('Semester $activeKey (Aktif)');

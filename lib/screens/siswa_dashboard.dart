@@ -31,10 +31,58 @@ class _SiswaDashboardState extends State<SiswaDashboard> with TickerProviderStat
   Map<String, String> _mapNamaGuru = {};
   List<Map<String, dynamic>> _listJadwalPengganti = [];
 
+  // 🔥 NOTIFIKASI DI HEADER: badge jumlah notifikasi baru + realtime listener
+  int _jumlahNotifBaru = 0;
+  DateTime? _terakhirBukaNotif;
+  RealtimeChannel? _notifChannel;
+
   @override
   void initState() {
     super.initState();
     _loadSiswaData();
+    _hitungNotifBaru();
+    _pasangRealtimeNotifikasi();
+  }
+
+  @override
+  void dispose() {
+    if (_notifChannel != null) _supabase.removeChannel(_notifChannel!);
+    super.dispose();
+  }
+
+  Future<void> _hitungNotifBaru() async {
+    try {
+      final res = await _supabase.from('pengumuman').select('id, created_at').inFilter('tipe', ['rapat', 'libur']).order('created_at', ascending: false).limit(20);
+      final list = List<Map<String, dynamic>>.from(res as List);
+      if (_terakhirBukaNotif == null) {
+        if (mounted) setState(() => _jumlahNotifBaru = list.length > 9 ? 9 : list.length); // tampilkan maksimal counter "9+"
+        return;
+      }
+      final baru = list.where((n) {
+        try { return DateTime.parse(n['created_at']).isAfter(_terakhirBukaNotif!); } catch (_) { return false; }
+      }).length;
+      if (mounted) setState(() => _jumlahNotifBaru = baru);
+    } catch (_) {
+      // Diamkan: badge notifikasi bukan fitur kritikal, cukup tidak muncul kalau gagal fetch
+    }
+  }
+
+  // 🔥 Supabase Realtime: begitu Admin kirim notifikasi baru, badge di header
+  // langsung update TANPA perlu keluar-masuk aplikasi (selama aplikasi terbuka).
+  void _pasangRealtimeNotifikasi() {
+    _notifChannel = _supabase.channel('public:pengumuman:siswa').onPostgresChanges(
+      event: PostgresChangeEvent.insert,
+      schema: 'public',
+      table: 'pengumuman',
+      callback: (payload) {
+        if (!mounted) return;
+        setState(() => _jumlahNotifBaru += 1);
+        final judul = payload.newRecord['judul']?.toString() ?? 'Notifikasi baru';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('🔔 $judul'), backgroundColor: const Color(0xFF1E40AF), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 3)),
+        );
+      },
+    ).subscribe();
   }
 
   String _getNamaHariIni() {
@@ -151,6 +199,30 @@ class _SiswaDashboardState extends State<SiswaDashboard> with TickerProviderStat
         title: const Text('SIMS SMK TI', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, letterSpacing: 0.8, color: Color(0xFF0F172A))),
         backgroundColor: Colors.white, elevation: 0.5,
         actions: [
+          // 🔥 Notifikasi dipindah ke header, ikon lonceng + badge jumlah baru
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.notifications_rounded, color: Color(0xFF1E293B)),
+                tooltip: 'Notifikasi Sekolah',
+                onPressed: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (context) => const LihatNotifikasiScreen()));
+                  setState(() { _terakhirBukaNotif = DateTime.now(); _jumlahNotifBaru = 0; });
+                },
+              ),
+              if (_jumlahNotifBaru > 0)
+                Positioned(
+                  right: 6, top: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white, width: 1.5)),
+                    constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                    child: Text(_jumlahNotifBaru > 9 ? '9+' : '$_jumlahNotifBaru', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+            ],
+          ),
           Container(
             margin: const EdgeInsets.only(right: 12), decoration: BoxDecoration(color: Colors.red[50], shape: BoxShape.circle),
             child: IconButton(
@@ -229,7 +301,6 @@ class _SiswaDashboardState extends State<SiswaDashboard> with TickerProviderStat
                   },
                 ),
                 _buildMenuCard(icon: Icons.calendar_month_rounded, color: Colors.indigo.shade500, title: 'Jadwal\nPelajaran', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => JadwalSemingguSiswaScreen(allJadwalDB: _allJadwalDB, biodataSiswa: _biodataSiswa)))),
-                _buildMenuCard(icon: Icons.campaign_rounded, color: Colors.deepPurple.shade400, title: 'Notifikasi\nSekolah', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const LihatNotifikasiScreen()))),
               ],
             ),
             const SizedBox(height: 32),

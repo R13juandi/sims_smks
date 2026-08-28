@@ -23,7 +23,11 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
 
   TabController? _tabController;
   bool _isKepsek = false;
+  bool _isTataUsaha = false;
   bool _isUpdatingFace = false;
+
+  // 🔥 Filter dropdown Kelas untuk tab Siswa (menggantikan folder)
+  String _filterKelas = 'Semua';
 
   @override
   void initState() {
@@ -38,13 +42,18 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
       final myProfile = await _supabase.from('profiles').select('role').eq('id', currentUser!.id).single();
       
       bool isKepsekLogin = myProfile['role'] == 'kepsek';
+      bool isTataUsahaLogin = myProfile['role'] == 'tata_usaha';
 
       final res = await _supabase.from('profiles').select('*').order('full_name', ascending: true);
       
       if (mounted) {
         setState(() {
           _isKepsek = isKepsekLogin;
+          _isTataUsaha = isTataUsahaLogin;
           _tabController = TabController(length: _isKepsek ? 2 : 3, vsync: this);
+          _tabController!.addListener(() {
+            if (mounted) setState(() {}); // 🔥 supaya baris pencarian+dropdown ikut update saat pindah tab
+          });
           _users = List<Map<String, dynamic>>.from(res);
           _isLoading = false;
         });
@@ -249,6 +258,7 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
     String? selectedJK = user['jenis_kelamin'];
     String? selectedAgama = user['agama'];
     String? selectedKelasSiswa = user['kelas'];
+    String aksiKenaikanKelas = 'tetap'; // 'tetap' | 'naik' | 'lulus'
 
     final List<String> listRole = ['siswa', 'guru', 'tata_usaha', 'admin', 'kepsek'];
     final List<String> listAgama = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Khonghucu'];
@@ -419,12 +429,15 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
                       if (selectedRole == 'siswa') ...[
                         _buildTextField('NISN', nisnCtrl, isNumber: true),
                         _buildTextField('NIPD', nipdCtrl, isNumber: true),
-                        DropdownButtonFormField<String>(
-                          value: listKelasTersedia.contains(selectedKelasSiswa) ? selectedKelasSiswa : null, decoration: const InputDecoration(labelText: 'Kelas Aktif', border: OutlineInputBorder()),
-                          items: listKelasTersedia.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-                          onChanged: (v) => setStateDialog(() => selectedKelasSiswa = v),
+                        const Padding(padding: EdgeInsets.only(bottom: 6), child: Align(alignment: Alignment.centerLeft, child: Text('Kelas Aktif Sekarang', style: TextStyle(fontSize: 11, color: Colors.grey)))),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(12)),
+                          child: Text(selectedKelasSiswa ?? '-', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                         ),
-                        const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('*Ubah kelas ini untuk menaikkan/menurunkan kelas siswa.', style: TextStyle(color: Colors.green, fontSize: 11, fontStyle: FontStyle.italic))),
+                        const SizedBox(height: 14),
+                        _buildOpsiKenaikanKelas(selectedKelasSiswa, aksiKenaikanKelas, (v) => setStateDialog(() => aksiKenaikanKelas = v)),
+                        const SizedBox(height: 8),
                       ],
 
                       if (selectedRole != 'siswa') ...[
@@ -442,10 +455,29 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
                   style: ElevatedButton.styleFrom(backgroundColor: Colors.blue.shade900, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)), padding: const EdgeInsets.symmetric(horizontal: 16)),
                   onPressed: () async {
                     Navigator.pop(context);
+
+                    // 🔥 Terapkan hasil pilihan Kenaikan Kelas ke kelas yang akan disimpan
+                    String? kelasFinal = selectedKelasSiswa;
+                    if (isSiswa && aksiKenaikanKelas == 'naik') {
+                      kelasFinal = _kelasTingkatBerikutnya(selectedKelasSiswa) ?? selectedKelasSiswa;
+                    }
+
+                    if (isSiswa && aksiKenaikanKelas == 'lulus') {
+                      // Jalur KELULUSAN: simpan biodata dulu, baru proses luluskan (masuk Buku Induk Alumni)
+                      await _prosesUpdateUser(
+                        userId: user['id'], roleAsliSiswa: isSiswa, name: nameCtrl.text, hp: hpCtrl.text, alamat: alamatCtrl.text, nik: nikCtrl.text,
+                        tmptLahir: tempatLahirCtrl.text, tglLahir: tglLahirCtrl.text, jk: selectedJK, agama: selectedAgama, roleBaru: selectedRole,
+                        nisn: nisnCtrl.text, nipd: nipdCtrl.text, kelasSiswa: kelasFinal, nip: nipCtrl.text, mapelStr: mapelCtrl.text, kelasMngjrStr: kelasMengajarCtrl.text, passwordBaru: passwordCtrl.text,
+                        fotoBaru: fotoProfilBaru, tampilkanNotif: false,
+                      );
+                      await _luluskanSiswa(user['id'], nameCtrl.text.isEmpty ? (user['full_name'] ?? 'Siswa') : nameCtrl.text, kelasFinal ?? '-');
+                      return;
+                    }
+
                     _prosesUpdateUser(
                       userId: user['id'], roleAsliSiswa: isSiswa, name: nameCtrl.text, hp: hpCtrl.text, alamat: alamatCtrl.text, nik: nikCtrl.text,
                       tmptLahir: tempatLahirCtrl.text, tglLahir: tglLahirCtrl.text, jk: selectedJK, agama: selectedAgama, roleBaru: selectedRole,
-                      nisn: nisnCtrl.text, nipd: nipdCtrl.text, kelasSiswa: selectedKelasSiswa, nip: nipCtrl.text, mapelStr: mapelCtrl.text, kelasMngjrStr: kelasMengajarCtrl.text, passwordBaru: passwordCtrl.text,
+                      nisn: nisnCtrl.text, nipd: nipdCtrl.text, kelasSiswa: kelasFinal, nip: nipCtrl.text, mapelStr: mapelCtrl.text, kelasMngjrStr: kelasMengajarCtrl.text, passwordBaru: passwordCtrl.text,
                       fotoBaru: fotoProfilBaru // 🔥 KIRIM DATA FOTO
                     );
                   },
@@ -463,6 +495,59 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
     return Padding(padding: const EdgeInsets.only(bottom: 12), child: TextField(controller: ctrl, keyboardType: isNumber ? TextInputType.number : TextInputType.text, maxLines: maxLines, decoration: InputDecoration(labelText: label, hintText: hint, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)))));
   }
 
+  // 🔥 KENAIKAN KELAS PINTAR — opsi yang muncul menyesuaikan tingkat siswa saat ini:
+  // X    -> Tetap di X, atau Naik ke XI
+  // XI   -> Tetap di XI, atau Naik ke XII
+  // XII  -> Tetap di XII, atau Luluskan (masuk Buku Induk Alumni)
+  String? _kelasTingkatBerikutnya(String? kelasSekarang) {
+    if (kelasSekarang == null || kelasSekarang.isEmpty) return null;
+    final parts = kelasSekarang.split(' ');
+    final tingkat = parts.first.toUpperCase();
+    final jurusan = parts.length > 1 ? parts.sublist(1).join(' ') : '';
+    switch (tingkat) {
+      case 'X': return 'XI $jurusan'.trim();
+      case 'XI': return 'XII $jurusan'.trim();
+      default: return null; // XII tidak naik lagi, cuma bisa Lulus
+    }
+  }
+
+  bool _isKelasXII(String? kelas) => (kelas ?? '').trim().toUpperCase().startsWith('XII');
+
+  Widget _buildOpsiKenaikanKelas(String? kelasSekarang, String aksiTerpilih, void Function(String) onChanged) {
+    final kelasBerikutnya = _kelasTingkatBerikutnya(kelasSekarang);
+    final isXII = _isKelasXII(kelasSekarang);
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(border: Border.all(color: Colors.blue.shade100), borderRadius: BorderRadius.circular(12), color: Colors.blue.shade50.withOpacity(0.4)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Kenaikan Kelas', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF0F172A))),
+          const SizedBox(height: 6),
+          RadioListTile<String>(
+            dense: true, contentPadding: EdgeInsets.zero,
+            title: Text('Tetap di $kelasSekarang', style: const TextStyle(fontSize: 13)),
+            value: 'tetap', groupValue: aksiTerpilih, onChanged: (v) => onChanged(v!),
+          ),
+          if (!isXII && kelasBerikutnya != null)
+            RadioListTile<String>(
+              dense: true, contentPadding: EdgeInsets.zero,
+              title: Text('Naik ke $kelasBerikutnya', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+              value: 'naik', groupValue: aksiTerpilih, onChanged: (v) => onChanged(v!),
+            ),
+          if (isXII)
+            RadioListTile<String>(
+              dense: true, contentPadding: EdgeInsets.zero,
+              activeColor: Colors.amber.shade800,
+              title: const Text('Luluskan (masuk Buku Induk Alumni)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF92400E))),
+              value: 'lulus', groupValue: aksiTerpilih, onChanged: (v) => onChanged(v!),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHeaderSection(String title) {
     return Padding(padding: const EdgeInsets.only(top: 8, bottom: 16), child: Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.blue.shade900)));
   }
@@ -473,6 +558,7 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
     String? jk, String? agama, required String roleBaru, required String nisn, required String nipd, String? kelasSiswa,
     required String nip, required String mapelStr, required String kelasMngjrStr, required String passwordBaru,
     XFile? fotoBaru, // Menerima foto baru
+    bool tampilkanNotif = true, // 🔥 dimatikan saat dipanggil dari alur Kelulusan, biar tidak dobel notifikasi
   }) async {
     setState(() => _isLoading = true);
     try {
@@ -506,17 +592,56 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
       if (passwordBaru.isNotEmpty) {
         try {
           await _supabase.rpc('admin_update_password', params: {'uid': userId, 'new_pass': passwordBaru});
-          if (mounted) PopupService.show(context, 'Biodata, Foto & Password berhasil diperbarui!', isSuccess: true);
+          if (mounted && tampilkanNotif) PopupService.show(context, 'Biodata, Foto & Password berhasil diperbarui!', isSuccess: true);
         } catch (e) {
-          if (mounted) PopupService.show(context, 'Biodata & Foto diperbarui, TAPI gagal ubah password.', isSuccess: false, judul: 'Peringatan');
+          if (mounted && tampilkanNotif) PopupService.show(context, 'Biodata & Foto diperbarui, TAPI gagal ubah password.', isSuccess: false, judul: 'Peringatan');
         }
       } else {
-        if (mounted) PopupService.show(context, 'Biodata & Foto berhasil diperbarui!', isSuccess: true);
+        if (mounted && tampilkanNotif) PopupService.show(context, 'Biodata & Foto berhasil diperbarui!', isSuccess: true);
       }
-      _fetchUsersAndRole();
+      if (tampilkanNotif) _fetchUsersAndRole();
     } catch (e) {
       setState(() => _isLoading = false);
-      if (mounted) PopupService.show(context, 'Gagal memperbarui: $e', isSuccess: false, judul: 'Terjadi Kesalahan');
+      if (mounted && tampilkanNotif) PopupService.show(context, 'Gagal memperbarui: $e', isSuccess: false, judul: 'Terjadi Kesalahan');
+    }
+  }
+
+  // 🔥 LULUSKAN SISWA — dipanggil saat opsi "Luluskan" dipilih di Kenaikan Kelas (kelas XII).
+  // Mencatat riwayat kelas terakhir, menandai status Lulus, dan otomatis akan
+  // muncul di menu Buku Induk Alumni.
+  Future<void> _luluskanSiswa(String userId, String namaSiswa, String kelasTerakhir) async {
+    try {
+      String tahunAjaranAktif = '-';
+      try {
+        final pengaturan = await _supabase.from('pengaturan_sistem').select('tahun_ajaran_aktif').eq('id', 1).maybeSingle();
+        tahunAjaranAktif = pengaturan?['tahun_ajaran_aktif']?.toString() ?? '-';
+      } catch (_) {}
+
+      if (tahunAjaranAktif != '-') {
+        final existing = await _supabase
+            .from('riwayat_kelas_siswa')
+            .select('id')
+            .eq('siswa_id', userId)
+            .eq('tahun_ajaran', tahunAjaranAktif)
+            .maybeSingle();
+        if (existing == null) {
+          await _supabase.from('riwayat_kelas_siswa').insert({'siswa_id': userId, 'kelas': kelasTerakhir, 'tahun_ajaran': tahunAjaranAktif});
+        }
+      }
+
+      await _supabase.from('profiles').update({'status': 'Lulus', 'status_aktif': false}).eq('id', userId);
+
+      if (!mounted) return;
+      _fetchUsersAndRole();
+      PopupService.show(
+        context,
+        '$namaSiswa berhasil diluluskan dan otomatis masuk ke Buku Induk Alumni!',
+        isSuccess: true,
+        judul: 'Kelulusan Berhasil',
+      );
+    } catch (e) {
+      setState(() => _isLoading = false);
+      if (mounted) PopupService.show(context, 'Gagal meluluskan siswa: $e', isSuccess: false, judul: 'Terjadi Kesalahan');
     }
   }
 
@@ -555,7 +680,8 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
       final nama = (u['full_name'] ?? '').toString().toLowerCase();
       final r = (u['role'] ?? '').toString().toLowerCase();
       final nisn = (u['nisn'] ?? '').toString().toLowerCase();
-      return nama.contains(_searchQuery) || r.contains(_searchQuery) || nisn.contains(_searchQuery);
+      final nik = (u['nik'] ?? '').toString().toLowerCase(); // 🔥 dulu diklaim di hint tapi belum dicek, sekarang benar dipakai
+      return nama.contains(_searchQuery) || r.contains(_searchQuery) || nisn.contains(_searchQuery) || nik.contains(_searchQuery);
     }).toList();
 
     final listSiswa = filteredList.where((u) => u['role'] == 'siswa').toList();
@@ -580,7 +706,9 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
           ],
         ),
       ),
-      floatingActionButton: _isKepsek ? null : FloatingActionButton.extended(
+      // 🔥 Tambah User (create akun baru role apapun) = eksklusif Admin (Tabel 4.19).
+      // TU cuma boleh EDIT data siswa yang sudah ada, bukan membuat akun baru.
+      floatingActionButton: (_isKepsek || _isTataUsaha) ? null : FloatingActionButton.extended(
         backgroundColor: Colors.blue.shade900, icon: const Icon(Icons.person_add, color: Colors.white),
         label: const Text('Tambah User', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         onPressed: () {
@@ -591,12 +719,24 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
         children: [
           Container(
             padding: const EdgeInsets.all(16), color: Colors.white,
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: 'Cari Nama, NISN, atau NIK...', prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(vertical: 0),
-              ),
-              onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    decoration: InputDecoration(
+                      hintText: 'Cari Nama, NISN, atau NIK...', prefixIcon: const Icon(Icons.search, color: Colors.grey, size: 20),
+                      filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(vertical: 0),
+                      isDense: true,
+                    ),
+                    onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+                  ),
+                ),
+                // 🔥 Dropdown "Pilih Kelas" cuma muncul di tab Siswa (index 0), disamping kolom cari, setengah-setengah
+                if (_tabController != null && _tabController!.index == 0) ...[
+                  const SizedBox(width: 10),
+                  Expanded(child: _buildDropdownKelas(listSiswa)),
+                ],
+              ],
             ),
           ),
           Expanded(
@@ -605,8 +745,11 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
                   controller: _tabController,
                   children: [
                     _buildSiswaList(listSiswa), 
-                    _buildPegawaiList(listGuru),
-                    if (!_isKepsek) _buildPegawaiList(listStaff),
+                    // 🔥 Sesuai Tabel 4.19: CRUD lintas-role (Guru, Staff & Admin) itu
+                    // eksklusif Admin. Tata Usaha hanya boleh edit data SISWA
+                    // (instruksi dosen pembimbing), tab lain untuk TU jadi read-only.
+                    _buildPegawaiList(listGuru, bisaEdit: !_isTataUsaha),
+                    if (!_isKepsek) _buildPegawaiList(listStaff, bisaEdit: !_isTataUsaha),
                   ],
                 ),
           ),
@@ -615,61 +758,105 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
     );
   }
 
-  Widget _buildSiswaList(List<Map<String, dynamic>> siswaData) {
-    if (siswaData.isEmpty) return const Center(child: Text('Data siswa tidak ditemukan.', style: TextStyle(color: Colors.grey)));
-
-    Map<String, List<Map<String, dynamic>>> groupedSiswa = {};
-    for (var s in siswaData) {
-      final k = s['kelas'] ?? 'Tanpa Kelas';
-      if (!groupedSiswa.containsKey(k)) groupedSiswa[k] = [];
-      groupedSiswa[k]!.add(s);
+  // 🔥 Urutan tingkat yang benar (bukan alfabetis, karena "XI" < "XII" < "X" kalau diurutkan huruf biasa)
+  int _urutanTingkat(String tingkat) {
+    switch (tingkat.trim().toUpperCase()) {
+      case 'X': return 1;
+      case 'XI': return 2;
+      case 'XII': return 3;
+      default: return 99;
     }
-    final sortedKelas = groupedSiswa.keys.toList()..sort();
+  }
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: sortedKelas.length,
-      itemBuilder: (context, index) {
-        String kelas = sortedKelas[index];
-        List<Map<String, dynamic>> listSiswaKelas = groupedSiswa[kelas]!;
+  Widget _buildDropdownKelas(List<Map<String, dynamic>> siswaData) {
+    final semuaKelas = siswaData.map((s) => (s['kelas'] ?? '-').toString()).toSet().toList()
+      ..sort((a, b) {
+        final tA = _urutanTingkat(a.split(' ').first);
+        final tB = _urutanTingkat(b.split(' ').first);
+        if (tA != tB) return tA.compareTo(tB);
+        return a.compareTo(b);
+      });
 
-        return Card(
-          elevation: 0, margin: const EdgeInsets.only(bottom: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Colors.grey.shade300)),
-          child: ExpansionTile(
-            leading: const Icon(Icons.folder_shared_rounded, color: Colors.amber, size: 36),
-            title: Text('Kelas $kelas', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF0F172A))),
-            subtitle: Text('${listSiswaKelas.length} Siswa terdaftar', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-            children: listSiswaKelas.map((siswa) {
-              String fotoProfil = siswa['foto_profil'] ?? '';
-              return Container(
-                decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.shade200))),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                  leading: CircleAvatar(
-                    radius: 20, backgroundColor: const Color(0xFFE6FFFA),
-                    backgroundImage: fotoProfil.isNotEmpty ? NetworkImage(fotoProfil) : null,
-                    child: fotoProfil.isEmpty ? const Icon(Icons.school, color: Colors.teal) : null,
-                  ),
-                  title: Text(siswa['full_name'] ?? 'Tanpa Nama', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  subtitle: Text('NISN: ${siswa['nisn'] ?? '-'}', style: const TextStyle(fontSize: 12)),
-                  onTap: () => _bukaDialogDetail(siswa), 
-                  trailing: _isKepsek ? const Icon(Icons.chevron_right, color: Colors.grey) : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(icon: const Icon(Icons.edit, color: Colors.orange), onPressed: () => _bukaDialogEdit(siswa)),
-                      IconButton(icon: const Icon(Icons.delete, color: Colors.red), onPressed: () => _konfirmasiHapus(siswa['id'], siswa['full_name'])),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        );
+    return DropdownButtonFormField<String>(
+      value: semuaKelas.contains(_filterKelas) || _filterKelas == 'Semua' ? _filterKelas : 'Semua',
+      isExpanded: true,
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.class_rounded, color: Colors.grey, size: 20),
+        filled: true, fillColor: const Color(0xFFF1F5F9), contentPadding: const EdgeInsets.symmetric(horizontal: 8), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+        isDense: true,
+      ),
+      items: ['Semua Kelas', ...semuaKelas].map((k) => DropdownMenuItem(value: k == 'Semua Kelas' ? 'Semua' : k, child: Text(k, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis))).toList(),
+      onChanged: (val) {
+        if (val == null) return;
+        setState(() => _filterKelas = val);
       },
     );
   }
 
-  Widget _buildPegawaiList(List<Map<String, dynamic>> usersData) {
+  Widget _buildSiswaList(List<Map<String, dynamic>> siswaData) {
+    if (siswaData.isEmpty) return const Center(child: Text('Data siswa tidak ditemukan.', style: TextStyle(color: Colors.grey)));
+
+    List<Map<String, dynamic>> hasilAkhir = _filterKelas == 'Semua'
+        ? siswaData
+        : siswaData.where((s) => (s['kelas'] ?? '-').toString() == _filterKelas).toList();
+
+    // Kalau lagi mencari (search), abaikan filter dropdown, tampilkan hasil pencarian saja
+    final bool sedangMencari = _searchQuery.isNotEmpty;
+
+    return sedangMencari
+        ? _buildSiswaFlatList(siswaData) // hasil pencarian: dari semua data, abaikan filter dropdown
+        : (_filterKelas == 'Semua')
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.filter_alt_rounded, size: 48, color: Colors.grey.shade300),
+                      const SizedBox(height: 12),
+                      Text('Pilih Kelas di atas, atau gunakan pencarian\nuntuk menampilkan daftar siswa.', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey.shade500, fontSize: 13)),
+                    ],
+                  ),
+                ),
+              )
+            : _buildSiswaFlatList(hasilAkhir);
+  }
+
+  Widget _buildSiswaFlatList(List<Map<String, dynamic>> data) {
+    if (data.isEmpty) return const Center(child: Text('Tidak ada siswa yang cocok.', style: TextStyle(color: Colors.grey)));
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: data.length,
+      itemBuilder: (context, index) => _buildSiswaTile(data[index]),
+    );
+  }
+
+  Widget _buildSiswaTile(Map<String, dynamic> siswa) {
+    String fotoProfil = siswa['foto_profil'] ?? '';
+    return Card(
+      elevation: 0, margin: const EdgeInsets.only(bottom: 10), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: Colors.grey.shade200)),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        leading: CircleAvatar(
+          radius: 20, backgroundColor: const Color(0xFFE6FFFA),
+          backgroundImage: fotoProfil.isNotEmpty ? NetworkImage(fotoProfil) : null,
+          child: fotoProfil.isEmpty ? const Icon(Icons.school, color: Colors.teal) : null,
+        ),
+        title: Text(siswa['full_name'] ?? 'Tanpa Nama', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        subtitle: Text('Kelas ${siswa['kelas'] ?? '-'} • NISN: ${siswa['nisn'] ?? '-'}', style: const TextStyle(fontSize: 12)),
+        onTap: () => _bukaDialogDetail(siswa), 
+        trailing: _isKepsek ? const Icon(Icons.chevron_right, color: Colors.grey) : Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(icon: const Icon(Icons.edit, color: Colors.orange), onPressed: () => _bukaDialogEdit(siswa)),
+            IconButton(icon: const Icon(Icons.delete, color: Colors.red), onPressed: () => _konfirmasiHapus(siswa['id'], siswa['full_name'])),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPegawaiList(List<Map<String, dynamic>> usersData, {bool bisaEdit = true}) {
     if (usersData.isEmpty) return const Center(child: Text('Data tidak ditemukan.', style: TextStyle(color: Colors.grey)));
     
     return ListView.builder(
@@ -700,7 +887,7 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
               ],
             ),
             onTap: () => _bukaDialogDetail(user),
-            trailing: _isKepsek ? const Icon(Icons.chevron_right, color: Colors.grey) : Row(
+            trailing: (_isKepsek || !bisaEdit) ? const Icon(Icons.chevron_right, color: Colors.grey) : Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 IconButton(icon: const Icon(Icons.edit, color: Colors.orange), onPressed: () => _bukaDialogEdit(user)),

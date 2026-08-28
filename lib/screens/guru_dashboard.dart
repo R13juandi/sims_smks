@@ -25,10 +25,54 @@ class _GuruDashboardState extends State<GuruDashboard> {
   
   int _jumlahAbsenPending = 0;
 
+  // 🔥 NOTIFIKASI DI HEADER: badge jumlah notifikasi baru + realtime listener
+  int _jumlahNotifBaru = 0;
+  DateTime? _terakhirBukaNotif;
+  RealtimeChannel? _notifChannel;
+
   @override
   void initState() {
     super.initState();
     _loadGuruData();
+    _hitungNotifBaru();
+    _pasangRealtimeNotifikasi();
+  }
+
+  @override
+  void dispose() {
+    if (_notifChannel != null) _supabase.removeChannel(_notifChannel!);
+    super.dispose();
+  }
+
+  Future<void> _hitungNotifBaru() async {
+    try {
+      final res = await _supabase.from('pengumuman').select('id, created_at').inFilter('tipe', ['rapat', 'libur']).order('created_at', ascending: false).limit(20);
+      final list = List<Map<String, dynamic>>.from(res as List);
+      if (_terakhirBukaNotif == null) {
+        if (mounted) setState(() => _jumlahNotifBaru = list.length > 9 ? 9 : list.length);
+        return;
+      }
+      final baru = list.where((n) {
+        try { return DateTime.parse(n['created_at']).isAfter(_terakhirBukaNotif!); } catch (_) { return false; }
+      }).length;
+      if (mounted) setState(() => _jumlahNotifBaru = baru);
+    } catch (_) {}
+  }
+
+  void _pasangRealtimeNotifikasi() {
+    _notifChannel = _supabase.channel('public:pengumuman:guru').onPostgresChanges(
+      event: PostgresChangeEvent.insert,
+      schema: 'public',
+      table: 'pengumuman',
+      callback: (payload) {
+        if (!mounted) return;
+        setState(() => _jumlahNotifBaru += 1);
+        final judul = payload.newRecord['judul']?.toString() ?? 'Notifikasi baru';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('🔔 $judul'), backgroundColor: const Color(0xFF1E40AF), behavior: SnackBarBehavior.floating, duration: const Duration(seconds: 3)),
+        );
+      },
+    ).subscribe();
   }
 
   Future<void> _loadGuruData() async {
@@ -167,6 +211,30 @@ class _GuruDashboardState extends State<GuruDashboard> {
         title: const Text('SIMS SMK TI', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 20, letterSpacing: 0.5)),
         backgroundColor: Colors.white, centerTitle: false, elevation: 0,
         actions: [
+          // 🔥 Notifikasi dipindah ke header, ikon lonceng + badge jumlah baru
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.notifications_rounded, color: Color(0xFF1E293B)),
+                tooltip: 'Notifikasi Sekolah',
+                onPressed: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (context) => const LihatNotifikasiScreen()));
+                  setState(() { _terakhirBukaNotif = DateTime.now(); _jumlahNotifBaru = 0; });
+                },
+              ),
+              if (_jumlahNotifBaru > 0)
+                Positioned(
+                  right: 6, top: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(color: Colors.red, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.white, width: 1.5)),
+                    constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                    child: Text(_jumlahNotifBaru > 9 ? '9+' : '$_jumlahNotifBaru', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                  ),
+                ),
+            ],
+          ),
           Container(
             margin: const EdgeInsets.only(right: 12), decoration: BoxDecoration(color: Colors.red[50], shape: BoxShape.circle),
             child: IconButton(
@@ -216,7 +284,6 @@ class _GuruDashboardState extends State<GuruDashboard> {
                 _buildMenuCard(icon: Icons.edit_document, color: Colors.orange.shade600, title: 'Input\nBuku Nilai', onTap: () { final List<String> kelasAdaSiswa = _kelasDariJadwal.where((k) => _siswaPerKelas[k] != null && _siswaPerKelas[k]!.isNotEmpty).toList(); Navigator.push(context, MaterialPageRoute(builder: (context) => InputNilaiGuruScreen(biodataGuru: _biodataGuru, kelasMengajar: kelasAdaSiswa, mapelGuru: _mapelGuru))); }),
                 _buildMenuCard(icon: Icons.groups_rounded, color: Colors.purple.shade500, title: 'Daftar Siswa\n& Detail', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => DaftarSiswaGuruScreen(kelasMengajar: _kelasDariJadwal, siswaPerKelas: _siswaPerKelas, biodataGuru: _biodataGuru)))),
                 _buildMenuCard(icon: Icons.calendar_month_rounded, color: const Color(0xFFEF4444), title: 'Jadwal\nMengajar', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => JadwalMengajarGuruScreen(semuaJadwalGuru: _semuaJadwalGuru)))),
-                _buildMenuCard(icon: Icons.campaign_rounded, color: Colors.deepPurple.shade400, title: 'Notifikasi\nSekolah', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const LihatNotifikasiScreen()))),
               ],
             ),
             const SizedBox(height: 32),
