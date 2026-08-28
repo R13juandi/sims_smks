@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/popup_service.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 class NilaiRaporScreen extends StatefulWidget {
   final String siswaId;
@@ -156,6 +159,172 @@ class _NilaiRaporScreenState extends State<NilaiRaporScreen> {
     }
   }
 
+  // 🔥 CETAK RAPOR KE PDF
+  bool _isGeneratingPdf = false;
+
+  Future<void> _cetakRaporPdf() async {
+    if (_rekapMapel.isEmpty) {
+      PopupService.show(context, 'Belum ada nilai untuk dicetak pada periode ini.', isSuccess: false);
+      return;
+    }
+
+    setState(() => _isGeneratingPdf = true);
+    try {
+      final pdf = pw.Document();
+      final nama = _biodata['full_name'] ?? '-';
+      final nisn = _biodata['nisn'] ?? '-';
+      final nipd = _biodata['nipd'] ?? '-';
+      final kelas = _biodata['kelas'] ?? '-';
+
+      pdf.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(32),
+          build: (context) {
+            return pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Center(
+                  child: pw.Column(
+                    children: [
+                      pw.Text('LAPORAN HASIL BELAJAR (E-RAPOR)', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
+                      pw.SizedBox(height: 2),
+                      pw.Text('SMK Islam Al Ayaniah', style: const pw.TextStyle(fontSize: 11)),
+                    ],
+                  ),
+                ),
+                pw.SizedBox(height: 4),
+                pw.Divider(thickness: 1.2),
+                pw.SizedBox(height: 8),
+
+                // Biodata siswa
+                pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          _pdfInfoRow('Nama Siswa', nama.toString()),
+                          _pdfInfoRow('NISN', nisn.toString()),
+                          _pdfInfoRow('NIPD', nipd.toString()),
+                        ],
+                      ),
+                    ),
+                    pw.Expanded(
+                      child: pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          _pdfInfoRow('Kelas', kelas.toString()),
+                          _pdfInfoRow('Semester', _selectedSmt),
+                          _pdfInfoRow('Tahun Ajaran', _selectedTa),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                pw.SizedBox(height: 16),
+
+                // Tabel nilai
+                pw.Table(
+                  border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.6),
+                  columnWidths: {
+                    0: const pw.FlexColumnWidth(2.6),
+                    1: const pw.FlexColumnWidth(1),
+                    2: const pw.FlexColumnWidth(1),
+                    3: const pw.FlexColumnWidth(1),
+                    4: const pw.FlexColumnWidth(1),
+                    5: const pw.FlexColumnWidth(1),
+                    6: const pw.FlexColumnWidth(0.8),
+                  },
+                  children: [
+                    pw.TableRow(
+                      decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                      children: [
+                        _pdfCell('Mata Pelajaran', bold: true),
+                        _pdfCell('Harian', bold: true),
+                        _pdfCell('Praktek', bold: true),
+                        _pdfCell('PTS', bold: true),
+                        _pdfCell('PAS', bold: true),
+                        _pdfCell('Nilai\nAkhir', bold: true),
+                        _pdfCell('Mutu', bold: true),
+                      ],
+                    ),
+                    ..._rekapMapel.map((m) => pw.TableRow(
+                          children: [
+                            _pdfCell(m['mapel'].toString(), align: pw.TextAlign.left),
+                            _pdfCell((m['rata_harian'] as double).toStringAsFixed(1)),
+                            _pdfCell((m['praktek'] as double).toStringAsFixed(1)),
+                            _pdfCell((m['pts'] as double).toStringAsFixed(1)),
+                            _pdfCell((m['pas'] as double).toStringAsFixed(1)),
+                            _pdfCell((m['akhir'] as double).toStringAsFixed(1), bold: true),
+                            _pdfCell(m['mutu'].toString(), bold: true),
+                          ],
+                        )),
+                  ],
+                ),
+                pw.SizedBox(height: 8),
+                pw.Text(
+                  'Keterangan: Nilai Akhir = 30% Harian/Tugas + 20% Praktek + 20% PTS + 30% PAS',
+                  style: pw.TextStyle(fontSize: 8, fontStyle: pw.FontStyle.italic, color: PdfColors.grey700),
+                ),
+
+                pw.SizedBox(height: 40),
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.end,
+                  children: [
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.center,
+                      children: [
+                        pw.Text('Dicetak melalui Sistem SIMS', style: const pw.TextStyle(fontSize: 9)),
+                        pw.SizedBox(height: 45),
+                        pw.Text('Wali Kelas / Admin', style: const pw.TextStyle(fontSize: 9, decoration: pw.TextDecoration.underline)),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      );
+
+      await Printing.layoutPdf(
+        onLayout: (format) async => pdf.save(),
+        name: 'Rapor_${nama}_${_selectedSmt}_${_selectedTa.replaceAll('/', '-')}.pdf',
+      );
+    } catch (e) {
+      if (mounted) PopupService.show(context, 'Gagal membuat PDF: $e', isSuccess: false);
+    } finally {
+      if (mounted) setState(() => _isGeneratingPdf = false);
+    }
+  }
+
+  pw.Widget _pdfInfoRow(String label, String value) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 3),
+      child: pw.Row(
+        children: [
+          pw.SizedBox(width: 80, child: pw.Text(label, style: const pw.TextStyle(fontSize: 9))),
+          pw.Text(': ', style: const pw.TextStyle(fontSize: 9)),
+          pw.Text(value, style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+
+  pw.Widget _pdfCell(String text, {bool bold = false, pw.TextAlign align = pw.TextAlign.center}) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+      child: pw.Text(
+        text,
+        textAlign: align,
+        style: pw.TextStyle(fontSize: 8.5, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal),
+      ),
+    );
+  }
+
+
   @override
   Widget build(BuildContext context) {
     String fotoProfil = _biodata['foto_profil'] ?? '';
@@ -169,6 +338,15 @@ class _NilaiRaporScreenState extends State<NilaiRaporScreen> {
         title: const Text('E-Rapor Siswa', style: TextStyle(color: Colors.black, fontSize: 16, fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white, elevation: 0.5,
         leading: IconButton(icon: const Icon(Icons.arrow_back, color: Colors.black), onPressed: () => Navigator.pop(context)),
+        actions: [
+          IconButton(
+            icon: _isGeneratingPdf
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.picture_as_pdf_rounded, color: Colors.redAccent),
+            tooltip: 'Cetak Rapor (PDF)',
+            onPressed: _isGeneratingPdf ? null : _cetakRaporPdf,
+          ),
+        ],
       ),
       body: Column(
         children: [
