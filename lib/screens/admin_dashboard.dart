@@ -365,6 +365,8 @@ class _AdminDashboardState extends State<AdminDashboard> with TickerProviderStat
     if (_isLoading) return const Scaffold(backgroundColor: Color(0xFFF8FAFC), body: Center(child: CircularProgressIndicator(color: Color(0xFF1E3A8A))));
     final List<Widget> childrenPage = [_buildBerandaKanalTab(), _buildManajemenAkunTab()];
     bool isKepsek = _currentUserRole.contains('kepsek');
+    bool isTataUsaha = _currentUserRole.contains('tata_usaha');
+    String judulDashboard = isKepsek ? 'PANTAUAN KEPALA SEKOLAH' : (isTataUsaha ? 'DASHBOARD TATA USAHA' : 'DASHBOARD ADMIN');
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -372,7 +374,7 @@ class _AdminDashboardState extends State<AdminDashboard> with TickerProviderStat
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(isKepsek ? 'PANTAUAN KEPALA SEKOLAH' : 'DASHBOARD ADMIN / TU', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 0.8, color: Color(0xFF0F172A))),
+            Text(judulDashboard, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: 0.8, color: Color(0xFF0F172A))),
             if (isKepsek) const Text('Mode Eksekutif (Read-Only)', style: TextStyle(fontSize: 11, color: Colors.amber, fontWeight: FontWeight.bold)),
           ],
         ),
@@ -536,16 +538,21 @@ class _AdminDashboardState extends State<AdminDashboard> with TickerProviderStat
 
   Widget _buildManajemenAkunTab() {
     bool isKepsek = _currentUserRole.contains('kepsek');
-    // 🔥 Tata Usaha hanya mewarisi SEBAGIAN fitur Admin (sesuai hasil elisitasi/bimbingan):
-    // Kelola User, Kelola Jadwal, Guru Pengganti, Kehadiran & Izin Guru, Administrasi/SPP.
-    // TU TIDAK mengakses: Buku Induk Alumni, Rekap Nilai, Rekap Absensi, Kirim Notifikasi.
+    // 🔥 Akses Tata Usaha DIKETATKAN sesuai Gambar 4.3 (Use Case Diagram Tata Usaha)
+    // dan Tabel 4.1 skripsi revisi final: TU memiliki use case diagram TERPISAH &
+    // INDEPENDEN dari Admin, hanya berisi 4 use case operasional:
+    // Verifikasi Pembayaran SPP, Kelola Kasir & Cetak Kwitansi (satu layar yang sama,
+    // AdminAdministrasiScreen), Kelola Jadwal Pelajaran, dan Kelola Guru Pengganti (Infal).
+    // TU TIDAK memiliki: Kelola Data Pengguna, Kehadiran & Izin Guru, Buku Induk Alumni,
+    // Kelola Nilai & Rapor, Laporan Akumulasi Absensi, maupun Kirim/Lihat Notifikasi.
     bool isTataUsaha = _currentUserRole.contains('tata_usaha');
 
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Text(isKepsek ? 'Portal Navigasi Eksekutif' : 'Pusat Kontrol Akses Akun & Fitur', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A))), const SizedBox(height: 16),
+        Text(isKepsek ? 'Portal Navigasi Eksekutif' : (isTataUsaha ? 'Menu Operasional Tata Usaha' : 'Pusat Kontrol Akses Akun & Fitur'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A))), const SizedBox(height: 16),
 
+        // Kelola Data Pengguna: Admin, Kepsek (pantau), & Tata Usaha (edit data siswa jika ada kesalahan input)
         _buildMenuButton(Icons.supervised_user_circle_rounded, 'Manajemen Database Pengguna', isKepsek ? 'Pantau data seluruh Siswa & Guru' : 'Tambah, Edit profil, Hapus, & Reset Sandi', const Color(0xFF0F172A), () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ManajemenUserScreen()))), const SizedBox(height: 16),
 
         // Buku Induk Alumni: HANYA Admin & Kepsek (Tata Usaha tidak mengakses fitur ini)
@@ -553,25 +560,37 @@ class _AdminDashboardState extends State<AdminDashboard> with TickerProviderStat
           _buildMenuButton(Icons.workspace_premium_rounded, 'Buku Induk Alumni (Lulusan)', 'Lihat histori data lengkap siswa lulus', Colors.amber.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => ArsipAlumniScreen(allUsers: _allUsers, userRole: _currentUserRole)))), const SizedBox(height: 16),
         ],
 
-        _buildMenuButton(
-          Icons.co_present_rounded,
-          'Kehadiran & Izin Guru',
-          isKepsek ? 'Pantau daftar kehadiran dan izin guru' : 'Input absen dan izin guru secara manual',
-          Colors.pink.shade600,
-          () => Navigator.push(context, MaterialPageRoute(builder: (context) => KehadiranGuruScreen(userRole: _currentUserRole)))
-        ), const SizedBox(height: 16),
+        // Kehadiran & Izin Guru: HANYA Admin & Kepsek (bukan use case Tata Usaha)
+        if (!isTataUsaha) ...[
+          _buildMenuButton(
+            Icons.co_present_rounded,
+            'Kehadiran & Izin Guru',
+            isKepsek ? 'Pantau daftar kehadiran dan izin guru' : 'Input absen dan izin guru secara manual',
+            Colors.pink.shade600,
+            () => Navigator.push(context, MaterialPageRoute(builder: (context) => KehadiranGuruScreen(userRole: _currentUserRole)))
+          ), const SizedBox(height: 16),
+        ],
 
+        // Kelola Guru Pengganti: Admin & Tata Usaha (bukan aksi tulis untuk Kepsek)
         if (!isKepsek) ...[
           _buildMenuButton(Icons.transfer_within_a_station_rounded, 'Manajemen Guru Pengganti (Infal)', 'Tetapkan guru pengganti jika guru master berhalangan hadir', Colors.cyan.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const AdminGuruPenggantiScreen()))), const SizedBox(height: 16),
         ],
 
+        // Kelola Jadwal Pelajaran: Admin, TU (kelola) & Kepsek (lihat)
         _buildMenuButton(Icons.calendar_month_rounded, 'Manajemen Jadwal Pelajaran', isKepsek ? 'Lihat struktur jadwal pelajaran sekolah' : 'Atur & susun jadwal pelajaran', Colors.indigo.shade500, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ManajemenJadwalScreen()))), const SizedBox(height: 16),
-        _buildMenuButton(Icons.account_balance_wallet_rounded, 'Administrasi Keuangan & SPP', isKepsek ? 'Pantau laporan keuangan & arus kas SPP' : 'Input pembayaran & Verifikasi SPP', Colors.teal.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => AdminAdministrasiScreen(userRole: _currentUserRole)))), const SizedBox(height: 16),
 
-        // Rekap Nilai & Rekap Absensi: HANYA Admin & Kepsek (Tata Usaha tidak mengakses fitur ini)
+        // Verifikasi Pembayaran SPP & Kelola Kasir: Admin, TU (kelola) & Kepsek (lihat laporan)
+        _buildMenuButton(Icons.account_balance_wallet_rounded, 'Administrasi Keuangan & SPP', isKepsek ? 'Pantau laporan keuangan & arus kas SPP' : 'Verifikasi Pembayaran SPP & Kelola Kasir/Kwitansi', Colors.teal.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => AdminAdministrasiScreen(userRole: _currentUserRole)))), const SizedBox(height: 16),
+
+        // Rekap Nilai, Seeder Database & Rekap Absensi: HANYA Admin & Kepsek (Tata Usaha tidak mengakses)
         if (!isTataUsaha) ...[
           _buildMenuButton(Icons.grade_rounded, 'Super Manajemen Nilai & Rapor', 'Pantau rekap nilai & Cetak e-Rapor Kurikulum', Colors.orange.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const RekapNilaiAdminScreen()))), const SizedBox(height: 16),
           _buildMenuButton(Icons.analytics_rounded, 'Laporan Akumulasi Absensi', 'Lihat dan cetak rekap kehadiran siswa per bulan & semester', Colors.blue.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => RekapAbsensiAdminScreen(userRole: _currentUserRole)))), const SizedBox(height: 16),
+        ],
+
+        // Seeder / Kelola Database: HANYA Admin (use case Admin eksklusif, Tabel 4.20)
+        if (!isKepsek && !isTataUsaha) ...[
+          _buildMenuButton(Icons.storage_rounded, 'Seeder / Kelola Database', 'Isi data awal & kelola konfigurasi dasar sistem', Colors.brown.shade400, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const DatabaseSeederScreen()))), const SizedBox(height: 16),
         ],
 
         // Kirim Notifikasi: HANYA Admin (aksi tulis, bukan untuk Kepsek/TU)
@@ -579,8 +598,8 @@ class _AdminDashboardState extends State<AdminDashboard> with TickerProviderStat
           _buildMenuButton(Icons.campaign_rounded, 'Kirim Notifikasi', 'Kirim info rapat/libur ke seluruh pengguna aplikasi', Colors.deepPurple.shade400, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const NotifikasiScreen()))),
         ],
 
-        // Lihat Notifikasi: khusus Kepsek & Tata Usaha (mereka tidak bisa kirim, tapi tetap perlu bisa lihat)
-        if (isKepsek || isTataUsaha) ...[
+        // Lihat Notifikasi: khusus Kepsek (TU tidak memiliki use case notifikasi sama sekali)
+        if (isKepsek) ...[
           _buildMenuButton(Icons.campaign_rounded, 'Lihat Notifikasi', 'Lihat info rapat/libur yang dikirim Admin', Colors.deepPurple.shade400, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const LihatNotifikasiScreen()))),
         ],
       ],
@@ -842,7 +861,9 @@ class _RekapAbsensiAdminScreenState extends State<RekapAbsensiAdminScreen> with 
     );
   }
 
-  void _lihatDetailLogSiswa(BuildContext context, String idSiswa, String nama, String startDate, String endDate) async {
+  void _lihatDetailLogSiswa(BuildContext context, Map<String, dynamic> dt, String startDate, String endDate) async {
+    final String idSiswa = dt['id'].toString();
+    final String nama = dt['nama'].toString();
     showModalBottomSheet(
       context: context, isScrollControlled: true, backgroundColor: Colors.white, shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (context) {
@@ -852,7 +873,12 @@ class _RekapAbsensiAdminScreenState extends State<RekapAbsensiAdminScreen> with 
             children: [
               Container(
                 padding: const EdgeInsets.all(20), decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
-                child: Row(children: [const Icon(Icons.history_rounded, color: Color(0xFF1E40AF)), const SizedBox(width: 12), Expanded(child: Text('Riwayat Absen: $nama', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))), IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context))]),
+                child: Row(children: [
+                  const Icon(Icons.history_rounded, color: Color(0xFF1E40AF)), const SizedBox(width: 12),
+                  Expanded(child: Text('Riwayat Absen: $nama', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                  IconButton(icon: const Icon(Icons.picture_as_pdf_rounded, color: Colors.redAccent), tooltip: 'Cetak Laporan (PDF)', onPressed: () => _cetakAbsensiPdf(dt, startDate, endDate)),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                ]),
               ),
               Expanded(
                 child: FutureBuilder(
@@ -909,6 +935,105 @@ class _RekapAbsensiAdminScreenState extends State<RekapAbsensiAdminScreen> with 
     );
   }
 
+  // 🔥 CETAK LAPORAN AKUMULASI ABSENSI KE PDF (kop surat & ttd resmi sekolah)
+  Future<void> _cetakAbsensiPdf(Map<String, dynamic> dt, String startDate, String endDate) async {
+    try {
+      final pdf = pw.Document();
+      final kopSurat = await imageFromAssetBundle('assets/images/kop_surat.png');
+      final ttdStempel = await imageFromAssetBundle('assets/images/ttd_stempel.png');
+      const String namaKepsek = 'AGUS RAHMADANI, SE.';
+
+      final String nama = dt['nama']?.toString() ?? '-';
+      final String nisn = dt['nisn']?.toString() ?? '-';
+      final String kelas = dt['kelas']?.toString() ?? '-';
+      final int h = (dt['H'] ?? 0) as int, i = (dt['I'] ?? 0) as int, s = (dt['S'] ?? 0) as int, a = (dt['A'] ?? 0) as int, t = (dt['T'] ?? 0) as int;
+      final int total = h + i + s + a + t;
+
+      pdf.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(32),
+          header: (context) {
+            if (context.pageNumber > 1) return pw.SizedBox();
+            return pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Center(child: pw.Image(kopSurat, width: 460, height: 460 * (193 / 760), fit: pw.BoxFit.contain)),
+                pw.SizedBox(height: 6),
+                pw.Container(height: 2.5, color: PdfColors.blue900),
+                pw.SizedBox(height: 4),
+                pw.Container(height: 0.8, color: PdfColors.blue900),
+                pw.SizedBox(height: 10),
+              ],
+            );
+          },
+          build: (context) {
+            return [
+              pw.Center(child: pw.Text('LAPORAN AKUMULASI KEHADIRAN SISWA', style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, decoration: pw.TextDecoration.underline))),
+              pw.SizedBox(height: 12),
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                    pw.Text('Nama Siswa : $nama', style: const pw.TextStyle(fontSize: 9)),
+                    pw.SizedBox(height: 3),
+                    pw.Text('NISN       : $nisn', style: const pw.TextStyle(fontSize: 9)),
+                  ])),
+                  pw.Expanded(child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                    pw.Text('Kelas      : $kelas', style: const pw.TextStyle(fontSize: 9)),
+                    pw.SizedBox(height: 3),
+                    pw.Text('Periode    : $startDate s/d $endDate', style: const pw.TextStyle(fontSize: 9)),
+                  ])),
+                ],
+              ),
+              pw.SizedBox(height: 16),
+              pw.Table(
+                border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.6),
+                children: [
+                  pw.TableRow(decoration: const pw.BoxDecoration(color: PdfColors.grey200), children: [
+                    _pdfAbsenCell('Hadir', bold: true), _pdfAbsenCell('Izin', bold: true), _pdfAbsenCell('Sakit', bold: true), _pdfAbsenCell('Telat', bold: true), _pdfAbsenCell('Alpa', bold: true), _pdfAbsenCell('Total', bold: true),
+                  ]),
+                  pw.TableRow(children: [
+                    _pdfAbsenCell('$h'), _pdfAbsenCell('$i'), _pdfAbsenCell('$s'), _pdfAbsenCell('$t'), _pdfAbsenCell('$a'), _pdfAbsenCell('$total', bold: true),
+                  ]),
+                ],
+              ),
+              pw.SizedBox(height: 36),
+              pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.end,
+                children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      pw.Text('Kepala Sekolah,', style: const pw.TextStyle(fontSize: 9)),
+                      pw.SizedBox(height: 4),
+                      pw.Image(ttdStempel, width: 90, height: 90),
+                      pw.SizedBox(height: 2),
+                      pw.Text(namaKepsek, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, decoration: pw.TextDecoration.underline)),
+                    ],
+                  ),
+                ],
+              ),
+            ];
+          },
+        ),
+      );
+
+      await Printing.layoutPdf(onLayout: (format) async => pdf.save(), name: 'Absensi_${nama}_$startDate-$endDate.pdf');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal membuat PDF: $e'), backgroundColor: Colors.redAccent));
+      }
+    }
+  }
+
+  pw.Widget _pdfAbsenCell(String text, {bool bold = false}) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      child: pw.Text(text, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 9, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+    );
+  }
+
   Widget _buildTampilanList(List<Map<String, dynamic>> data, bool isLoading, String startDate, String endDate) {
     if (isLoading) return const Center(child: CircularProgressIndicator(color: Color(0xFF1E40AF)));
     
@@ -936,7 +1061,7 @@ class _RekapAbsensiAdminScreenState extends State<RekapAbsensiAdminScreen> with 
             subtitle: Text('${siswaList.length} Siswa', style: const TextStyle(fontSize: 12, color: Colors.grey)),
             children: siswaList.map((dt) {
               return InkWell(
-                onTap: () => _lihatDetailLogSiswa(context, dt['id'], dt['nama'], startDate, endDate),
+                onTap: () => _lihatDetailLogSiswa(context, dt, startDate, endDate),
                 child: Container(
                   decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.shade100))), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                   child: Column(

@@ -271,9 +271,21 @@ class _DatabaseSeederScreenState extends State<DatabaseSeederScreen> {
         _status = "Menyusun Jadwal Pelajaran Otomatis...";
       });
 
-      // 3. DAFTARKAN JADWAL
+      // 3. DAFTARKAN JADWAL — cek dulu jadwal yang sama (hari+kelas+jam_mulai+mapel)
+      // supaya AMAN diklik berkali-kali dan tidak menghasilkan data dobel.
       try {
-        await _supabase.from('jadwal').insert(_jadwalList);
+        final existing = await _supabase.from('jadwal').select('hari, kelas, jam_mulai, mata_pelajaran');
+        final existingSet = Set<String>.from(
+          (existing as List).map((e) => '${e['hari']}|${e['kelas']}|${e['jam_mulai']}|${e['mata_pelajaran']}'),
+        );
+        final jadwalBaru = _jadwalList.where((j) {
+          final key = '${j['hari']}|${j['kelas']}|${j['jam_mulai']}:00|${j['mata_pelajaran']}';
+          return !existingSet.contains(key) && !existingSet.contains('${j['hari']}|${j['kelas']}|${j['jam_mulai']}|${j['mata_pelajaran']}');
+        }).toList();
+
+        if (jadwalBaru.isNotEmpty) {
+          await _supabase.from('jadwal').insert(jadwalBaru);
+        }
       } catch (_) {}
 
       setState(() {
