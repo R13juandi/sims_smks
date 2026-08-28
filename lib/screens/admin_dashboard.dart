@@ -641,7 +641,11 @@ class ArsipAlumniScreen extends StatefulWidget {
 class _ArsipAlumniScreenState extends State<ArsipAlumniScreen> {
   String _searchQuery = '';
   String _selectedAngkatan = 'Semua Angkatan';
-  final List<String> _listAngkatan = ['Semua Angkatan', '2023', '2024', '2025', '2026', '2027'];
+  // 🔥 Angkatan dibatasi sampai tahun sekarang saja, tidak ada tahun yang belum terjadi
+  List<String> get _listAngkatan {
+    final currentYear = DateTime.now().year;
+    return ['Semua Angkatan', ...List.generate(5, (i) => '${currentYear - 4 + i}').where((y) => int.parse(y) <= currentYear)];
+  }
 
   // 🔥 DIUBAH: dari popup kecil menjadi layar detail lengkap
   // (biodata, riwayat kelas & jadwal per tahun, rekap nilai, rekap absensi)
@@ -1340,12 +1344,20 @@ class _AdminAdministrasiScreenState extends State<AdminAdministrasiScreen> with 
                     title: Text('Kelas $kelas', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     children: listSiswaKelas.map((siswa) {
                       String fotoProfil = siswa['foto_profil'] ?? '';
+                      final String kelasCek = (siswa['kelas'] ?? '').toString().toLowerCase();
+                      final bool isKelasXGratis = RegExp(r'\b(10|x)\b').hasMatch(kelasCek);
                       return Container(
                         decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.shade100))),
                         child: ListTile(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), 
                           leading: CircleAvatar(radius: 22, backgroundColor: const Color(0xFFE6FFFA), backgroundImage: fotoProfil.isNotEmpty ? NetworkImage(fotoProfil) : null, child: fotoProfil.isEmpty ? const Icon(Icons.person, color: Colors.teal) : null), 
-                          title: Text((siswa['full_name'] ?? 'Tanpa Nama').toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                          title: Row(children: [
+                            Flexible(child: Text((siswa['full_name'] ?? 'Tanpa Nama').toString(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14), overflow: TextOverflow.ellipsis)),
+                            if (isKelasXGratis) ...[
+                              const SizedBox(width: 6),
+                              Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.green.shade50, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.green.shade300)), child: Text('GRATIS SPP', style: TextStyle(color: Colors.green.shade800, fontSize: 8.5, fontWeight: FontWeight.bold))),
+                            ],
+                          ]),
                           trailing: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(backgroundColor: Colors.blue.shade900, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
                             onPressed: () {
@@ -1504,7 +1516,7 @@ class _DetailKasirScreenState extends State<DetailKasirScreen> {
   bool _isLoading = true;
   List<Map<String, dynamic>> _riwayatBayar = [];
   final List<String> _kategoriFolder = ['SPP Bulanan', 'Semester (PTS/PAS)', 'LKS', 'Seragam', 'Kegiatan PKL', 'Daftar Ulang', 'Lainnya'];
-  final Map<String, int> _hargaTagihan = {'SPP Bulanan': 250000, 'Semester (PTS/PAS)': 200000, 'LKS': 300000, 'Seragam': 850000, 'Kegiatan PKL': 400000, 'Daftar Ulang': 1500000, 'Lainnya': 0};
+  final Map<String, int> _hargaTagihan = {'SPP Bulanan': 1500000, 'Semester (PTS/PAS)': 200000, 'LKS': 300000, 'Seragam': 850000, 'Kegiatan PKL': 400000, 'Daftar Ulang': 1500000, 'Lainnya': 0}; // 🔥 SPP Bulanan disamakan jadi 1,5jt/semester (dulu 250rb, tidak sinkron dengan sisi Siswa)
   final List<String> _listBulan = ['-', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
   @override
@@ -1637,7 +1649,15 @@ class _DetailKasirScreenState extends State<DetailKasirScreen> {
                 itemBuilder: (context, index) {
                   final namaKategori = _kategoriFolder[index]; final listBayarKategori = groupedRiwayat[namaKategori] ?? [];
                   double totalMasuk = 0; for (var b in listBayarKategori) { if ((b['status'] ?? '') == 'LUNAS') { totalMasuk += (b['nominal'] is num) ? (b['nominal'] as num).toDouble() : 0; } }
-                  final int kewajiban = _hargaTagihan[namaKategori] ?? 0; final int sisa = (kewajiban - totalMasuk.toInt()) > 0 ? (kewajiban - totalMasuk.toInt()) : 0; final bool isLunas = sisa == 0 && totalMasuk > 0;
+
+                  // 🔥 KELAS X (10) GRATIS SPP BULANAN PER SEMESTER — sinkron dengan logika di sisi Siswa
+                  final String kelasSiswaIni = (widget.siswaData['kelas'] ?? '').toString().toLowerCase();
+                  final bool isKelasX = RegExp(r'\b(10|x)\b').hasMatch(kelasSiswaIni);
+                  final bool isKategoriSPP = namaKategori.contains('SPP');
+                  final bool isGratisSPP = isKategoriSPP && isKelasX;
+
+                  final int kewajiban = isGratisSPP ? 0 : (_hargaTagihan[namaKategori] ?? 0);
+                  final int sisa = (kewajiban - totalMasuk.toInt()) > 0 ? (kewajiban - totalMasuk.toInt()) : 0; final bool isLunas = isGratisSPP || (sisa == 0 && totalMasuk > 0);
 
                   return Card(
                     elevation: 0, margin: const EdgeInsets.only(bottom: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: isLunas ? Colors.green.shade400 : Colors.grey.shade300, width: isLunas ? 1.5 : 1.0)),
@@ -1647,8 +1667,23 @@ class _DetailKasirScreenState extends State<DetailKasirScreen> {
                         padding: const EdgeInsets.all(20),
                         child: Row(
                           children: [
-                            CircleAvatar(radius: 26, backgroundColor: isLunas ? Colors.green.shade100 : Colors.orange.shade100, child: Icon(isLunas ? Icons.check_circle : Icons.warning_amber_rounded, color: isLunas ? Colors.green.shade800 : Colors.orange.shade800, size: 30)), const SizedBox(width: 16),
-                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(namaKategori, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A))), const SizedBox(height: 6), Text(isLunas ? 'LUNAS SEPENUHNYA' : (totalMasuk > 0 ? 'BELUM LUNAS (Sisa: ${formatter.format(sisa)})' : 'BELUM ADA PEMBAYARAN'), style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: isLunas ? Colors.green.shade700 : Colors.orange.shade800))])),
+                            CircleAvatar(radius: 26, backgroundColor: isLunas ? Colors.green.shade100 : Colors.orange.shade100, child: Icon(isGratisSPP ? Icons.volunteer_activism_rounded : (isLunas ? Icons.check_circle : Icons.warning_amber_rounded), color: isLunas ? Colors.green.shade800 : Colors.orange.shade800, size: 30)), const SizedBox(width: 16),
+                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Row(children: [
+                                Text(namaKategori, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A))),
+                                if (isGratisSPP) ...[
+                                  const SizedBox(width: 8),
+                                  Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: Colors.green.shade600, borderRadius: BorderRadius.circular(20)), child: const Text('GRATIS KELAS X', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold))),
+                                ],
+                              ]),
+                              const SizedBox(height: 6),
+                              Text(
+                                isGratisSPP
+                                    ? 'Digratiskan (kebijakan sekolah utk Kelas X per semester)'
+                                    : (isLunas ? 'LUNAS SEPENUHNYA' : (totalMasuk > 0 ? 'BELUM LUNAS (Sisa: ${formatter.format(sisa)})' : 'BELUM ADA PEMBAYARAN')),
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: isLunas ? Colors.green.shade700 : Colors.orange.shade800),
+                              ),
+                            ])),
                             const Icon(Icons.arrow_forward_ios_rounded, size: 18, color: Colors.grey),
                           ],
                         ),

@@ -27,7 +27,25 @@ class _RekapNilaiAdminScreenState extends State<RekapNilaiAdminScreen> {
   // 🔥 VARIABEL HISTORI SEMESTER & TAHUN AJARAN
   String _selectedSmt = 'Ganjil';
   String _selectedTa = '';
-  final List<String> _listTahunAjaran = ['2024/2025', '2025/2026', '2026/2027', '2027/2028'];
+
+  // 🔥 Sama seperti perbaikan di NilaiRaporScreen: tidak lagi hardcode
+  // tahun ajaran sampai yang belum terjadi, dan Genap disembunyikan kalau
+  // belum berjalan untuk tahun ajaran aktif.
+  List<String> get _listTahunAjaran {
+    final now = DateTime.now();
+    final int currentStartYear = now.month >= 7 ? now.year : now.year - 1;
+    return List.generate(4, (i) => '${currentStartYear - 3 + i}/${currentStartYear - 2 + i}');
+  }
+
+  List<String> get _listSemesterTersedia {
+    final now = DateTime.now();
+    final int currentStartYear = now.month >= 7 ? now.year : now.year - 1;
+    final int selectedStartYear = int.tryParse(_selectedTa.split('/').first) ?? currentStartYear;
+
+    if (selectedStartYear < currentStartYear) return ['Ganjil', 'Genap'];
+    if (selectedStartYear > currentStartYear) return ['Ganjil'];
+    return now.month >= 7 ? ['Ganjil'] : ['Ganjil', 'Genap'];
+  }
 
   @override
   void initState() {
@@ -289,7 +307,7 @@ class _RekapNilaiAdminScreenState extends State<RekapNilaiAdminScreen> {
                       child: DropdownButtonFormField<String>(
                         value: _selectedSmt,
                         decoration: InputDecoration(labelText: 'Semester', filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12)),
-                        items: ['Ganjil', 'Genap'].map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)))).toList(),
+                        items: _listSemesterTersedia.map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)))).toList(),
                         onChanged: (val) { if (val != null) setState(() => _selectedSmt = val); },
                       ),
                     ),
@@ -300,7 +318,13 @@ class _RekapNilaiAdminScreenState extends State<RekapNilaiAdminScreen> {
                         value: _selectedTa,
                         decoration: InputDecoration(labelText: 'Tahun Ajaran', filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12)),
                         items: _listTahunAjaran.map((t) => DropdownMenuItem(value: t, child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)))).toList(),
-                        onChanged: (val) { if (val != null) setState(() => _selectedTa = val); },
+                        onChanged: (val) {
+                          if (val == null) return;
+                          setState(() {
+                            _selectedTa = val;
+                            if (!_listSemesterTersedia.contains(_selectedSmt)) _selectedSmt = 'Ganjil';
+                          });
+                        },
                       ),
                     ),
                   ],

@@ -25,7 +25,7 @@ class _SiswaAdministrasiScreenState extends State<SiswaAdministrasiScreen> {
   
   // Katalog SPP & Administrasi
   final Map<String, int> _katalogTagihan = {
-    'SPP Bulanan (1 Semester)': 1500000,
+    'SPP Bulanan': 1500000, // 🔥 disamakan namanya persis dengan folder di sisi Admin/TU/Kepsek (dulu beda tulisan "(1 Semester)" jadi tidak pernah tersambung)
     'Semester (PTS/PAS)': 200000,
     'LKS': 300000,
     'Seragam': 850000,

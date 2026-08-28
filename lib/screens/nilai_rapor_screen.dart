@@ -31,7 +31,25 @@ class _NilaiRaporScreenState extends State<NilaiRaporScreen> {
   // 🔥 Filter Histori Rapor
   String _selectedSmt = 'Ganjil';
   String _selectedTa = '';
-  final List<String> _listTahunAjaran = ['2024/2025', '2025/2026', '2026/2027', '2027/2028'];
+
+  // 🔥 Tahun ajaran dibatasi sampai tahun ajaran AKTIF saat ini saja — tidak
+  // lagi hardcode sampai tahun yang belum terjadi (dulu sampai 2027/2028).
+  List<String> get _listTahunAjaran {
+    final now = DateTime.now();
+    final int currentStartYear = now.month >= 7 ? now.year : now.year - 1;
+    return List.generate(4, (i) => '${currentStartYear - 3 + i}/${currentStartYear - 2 + i}');
+  }
+
+  // 🔥 Semester "Genap" cuma boleh dipilih kalau memang sudah/pernah berjalan.
+  List<String> get _listSemesterTersedia {
+    final now = DateTime.now();
+    final int currentStartYear = now.month >= 7 ? now.year : now.year - 1;
+    final int selectedStartYear = int.tryParse(_selectedTa.split('/').first) ?? currentStartYear;
+
+    if (selectedStartYear < currentStartYear) return ['Ganjil', 'Genap'];
+    if (selectedStartYear > currentStartYear) return ['Ganjil'];
+    return now.month >= 7 ? ['Ganjil'] : ['Ganjil', 'Genap'];
+  }
 
   @override
   void initState() {
@@ -411,7 +429,7 @@ class _NilaiRaporScreenState extends State<NilaiRaporScreen> {
                   child: DropdownButtonFormField<String>(
                     value: _selectedSmt, 
                     decoration: InputDecoration(labelText: 'Semester', filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12)), 
-                    items: ['Ganjil', 'Genap'].map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)))).toList(), 
+                    items: _listSemesterTersedia.map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)))).toList(), 
                     onChanged: (val) { if (val != null) { setState(() => _selectedSmt = val); _fetchDataRapor(); } }
                   )
                 ),
@@ -422,7 +440,15 @@ class _NilaiRaporScreenState extends State<NilaiRaporScreen> {
                     value: _selectedTa, 
                     decoration: InputDecoration(labelText: 'Tahun Ajaran', filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12)), 
                     items: _listTahunAjaran.map((t) => DropdownMenuItem(value: t, child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)))).toList(), 
-                    onChanged: (val) { if (val != null) { setState(() => _selectedTa = val); _fetchDataRapor(); } }
+                    onChanged: (val) {
+                      if (val == null) return;
+                      setState(() {
+                        _selectedTa = val;
+                        // Kalau semester yang lagi dipilih jadi tidak valid untuk tahun ajaran baru, otomatis pindah ke Ganjil
+                        if (!_listSemesterTersedia.contains(_selectedSmt)) _selectedSmt = 'Ganjil';
+                      });
+                      _fetchDataRapor();
+                    }
                   )
                 ),
               ],
