@@ -8,6 +8,7 @@ import '../login_screen.dart';
 import 'absensi_siswa_screen.dart';
 import 'nilai_rapor_screen.dart';
 import 'siswa_administrasi_screen.dart';
+import 'lihat_notifikasi_screen.dart';
 
 class SiswaDashboard extends StatefulWidget {
   const SiswaDashboard({super.key});
@@ -228,6 +229,7 @@ class _SiswaDashboardState extends State<SiswaDashboard> with TickerProviderStat
                   },
                 ),
                 _buildMenuCard(icon: Icons.calendar_month_rounded, color: Colors.indigo.shade500, title: 'Jadwal\nPelajaran', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => JadwalSemingguSiswaScreen(allJadwalDB: _allJadwalDB, biodataSiswa: _biodataSiswa)))),
+                _buildMenuCard(icon: Icons.campaign_rounded, color: Colors.deepPurple.shade400, title: 'Notifikasi\nSekolah', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const LihatNotifikasiScreen()))),
               ],
             ),
             const SizedBox(height: 32),

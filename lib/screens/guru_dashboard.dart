@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../services/popup_service.dart'; 
 import '../login_screen.dart';
 import 'rekap_absensi_guru_screen.dart';
+import 'lihat_notifikasi_screen.dart';
 
 class GuruDashboard extends StatefulWidget {
   const GuruDashboard({super.key});
@@ -215,6 +216,7 @@ class _GuruDashboardState extends State<GuruDashboard> {
                 _buildMenuCard(icon: Icons.edit_document, color: Colors.orange.shade600, title: 'Input\nBuku Nilai', onTap: () { final List<String> kelasAdaSiswa = _kelasDariJadwal.where((k) => _siswaPerKelas[k] != null && _siswaPerKelas[k]!.isNotEmpty).toList(); Navigator.push(context, MaterialPageRoute(builder: (context) => InputNilaiGuruScreen(biodataGuru: _biodataGuru, kelasMengajar: kelasAdaSiswa, mapelGuru: _mapelGuru))); }),
                 _buildMenuCard(icon: Icons.groups_rounded, color: Colors.purple.shade500, title: 'Daftar Siswa\n& Detail', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => DaftarSiswaGuruScreen(kelasMengajar: _kelasDariJadwal, siswaPerKelas: _siswaPerKelas, biodataGuru: _biodataGuru)))),
                 _buildMenuCard(icon: Icons.calendar_month_rounded, color: const Color(0xFFEF4444), title: 'Jadwal\nMengajar', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => JadwalMengajarGuruScreen(semuaJadwalGuru: _semuaJadwalGuru)))),
+                _buildMenuCard(icon: Icons.campaign_rounded, color: Colors.deepPurple.shade400, title: 'Notifikasi\nSekolah', onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const LihatNotifikasiScreen()))),
               ],
             ),
             const SizedBox(height: 32),

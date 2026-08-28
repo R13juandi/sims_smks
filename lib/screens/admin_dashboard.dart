@@ -15,6 +15,9 @@ import 'seeder_database_screen.dart';
 import 'manajemen_jadwal_screen.dart';
 import 'nilai_rapor_screen.dart';
 import 'admin_guru_pengganti_screen.dart';
+import 'detail_alumni_screen.dart';
+import 'notifikasi_screen.dart';
+import 'lihat_notifikasi_screen.dart';
 
 // =========================================================================
 // 1. DASHBOARD ADMIN / KEPSEK / TATA USAHA
@@ -533,20 +536,28 @@ class _AdminDashboardState extends State<AdminDashboard> with TickerProviderStat
 
   Widget _buildManajemenAkunTab() {
     bool isKepsek = _currentUserRole.contains('kepsek');
+    // 🔥 Tata Usaha hanya mewarisi SEBAGIAN fitur Admin (sesuai hasil elisitasi/bimbingan):
+    // Kelola User, Kelola Jadwal, Guru Pengganti, Kehadiran & Izin Guru, Administrasi/SPP.
+    // TU TIDAK mengakses: Buku Induk Alumni, Rekap Nilai, Rekap Absensi, Kirim Notifikasi.
+    bool isTataUsaha = _currentUserRole.contains('tata_usaha');
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         Text(isKepsek ? 'Portal Navigasi Eksekutif' : 'Pusat Kontrol Akses Akun & Fitur', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A))), const SizedBox(height: 16),
-        
+
         _buildMenuButton(Icons.supervised_user_circle_rounded, 'Manajemen Database Pengguna', isKepsek ? 'Pantau data seluruh Siswa & Guru' : 'Tambah, Edit profil, Hapus, & Reset Sandi', const Color(0xFF0F172A), () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ManajemenUserScreen()))), const SizedBox(height: 16),
-        
-        _buildMenuButton(Icons.workspace_premium_rounded, 'Buku Induk Alumni (Lulusan)', 'Lihat histori data dan cetak rapor siswa lulus', Colors.amber.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => ArsipAlumniScreen(allUsers: _allUsers, userRole: _currentUserRole)))), const SizedBox(height: 16),
+
+        // Buku Induk Alumni: HANYA Admin & Kepsek (Tata Usaha tidak mengakses fitur ini)
+        if (!isTataUsaha) ...[
+          _buildMenuButton(Icons.workspace_premium_rounded, 'Buku Induk Alumni (Lulusan)', 'Lihat histori data lengkap siswa lulus', Colors.amber.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => ArsipAlumniScreen(allUsers: _allUsers, userRole: _currentUserRole)))), const SizedBox(height: 16),
+        ],
 
         _buildMenuButton(
-          Icons.co_present_rounded, 
-          'Kehadiran & Izin Guru', 
-          isKepsek ? 'Pantau daftar kehadiran dan izin guru' : 'Input absen dan izin guru secara manual', 
-          Colors.pink.shade600, 
+          Icons.co_present_rounded,
+          'Kehadiran & Izin Guru',
+          isKepsek ? 'Pantau daftar kehadiran dan izin guru' : 'Input absen dan izin guru secara manual',
+          Colors.pink.shade600,
           () => Navigator.push(context, MaterialPageRoute(builder: (context) => KehadiranGuruScreen(userRole: _currentUserRole)))
         ), const SizedBox(height: 16),
 
@@ -556,8 +567,22 @@ class _AdminDashboardState extends State<AdminDashboard> with TickerProviderStat
 
         _buildMenuButton(Icons.calendar_month_rounded, 'Manajemen Jadwal Pelajaran', isKepsek ? 'Lihat struktur jadwal pelajaran sekolah' : 'Atur & susun jadwal pelajaran', Colors.indigo.shade500, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const ManajemenJadwalScreen()))), const SizedBox(height: 16),
         _buildMenuButton(Icons.account_balance_wallet_rounded, 'Administrasi Keuangan & SPP', isKepsek ? 'Pantau laporan keuangan & arus kas SPP' : 'Input pembayaran & Verifikasi SPP', Colors.teal.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => AdminAdministrasiScreen(userRole: _currentUserRole)))), const SizedBox(height: 16),
-        _buildMenuButton(Icons.grade_rounded, 'Super Manajemen Nilai & Rapor', 'Pantau rekap nilai & Cetak e-Rapor Kurikulum', Colors.orange.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const RekapNilaiAdminScreen()))), const SizedBox(height: 16),
-        _buildMenuButton(Icons.analytics_rounded, 'Laporan Akumulasi Absensi', 'Lihat dan cetak rekap kehadiran siswa per bulan & semester', Colors.blue.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => RekapAbsensiAdminScreen(userRole: _currentUserRole)))),
+
+        // Rekap Nilai & Rekap Absensi: HANYA Admin & Kepsek (Tata Usaha tidak mengakses fitur ini)
+        if (!isTataUsaha) ...[
+          _buildMenuButton(Icons.grade_rounded, 'Super Manajemen Nilai & Rapor', 'Pantau rekap nilai & Cetak e-Rapor Kurikulum', Colors.orange.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const RekapNilaiAdminScreen()))), const SizedBox(height: 16),
+          _buildMenuButton(Icons.analytics_rounded, 'Laporan Akumulasi Absensi', 'Lihat dan cetak rekap kehadiran siswa per bulan & semester', Colors.blue.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => RekapAbsensiAdminScreen(userRole: _currentUserRole)))), const SizedBox(height: 16),
+        ],
+
+        // Kirim Notifikasi: HANYA Admin (aksi tulis, bukan untuk Kepsek/TU)
+        if (!isKepsek && !isTataUsaha) ...[
+          _buildMenuButton(Icons.campaign_rounded, 'Kirim Notifikasi', 'Kirim info rapat/libur ke seluruh pengguna aplikasi', Colors.deepPurple.shade400, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const NotifikasiScreen()))),
+        ],
+
+        // Lihat Notifikasi: khusus Kepsek & Tata Usaha (mereka tidak bisa kirim, tapi tetap perlu bisa lihat)
+        if (isKepsek || isTataUsaha) ...[
+          _buildMenuButton(Icons.campaign_rounded, 'Lihat Notifikasi', 'Lihat info rapat/libur yang dikirim Admin', Colors.deepPurple.shade400, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const LihatNotifikasiScreen()))),
+        ],
       ],
     );
   }
@@ -599,92 +624,10 @@ class _ArsipAlumniScreenState extends State<ArsipAlumniScreen> {
   String _selectedAngkatan = 'Semua Angkatan';
   final List<String> _listAngkatan = ['Semua Angkatan', '2023', '2024', '2025', '2026', '2027'];
 
-  void _showDetailAlumni(BuildContext context, Map<String, dynamic> userData) {
-    String nama = userData['full_name'] ?? '-';
-    String kelas = userData['kelas'] ?? 'Alumni';
-    String noHp = userData['no_hp'] ?? userData['nomor_hp'] ?? '-';
-    String alamat = userData['alamat'] ?? userData['alamat_domisili'] ?? '-';
-    String jk = userData['jk'] ?? userData['jenis_kelamin'] ?? '-';
-    String agama = userData['agama'] ?? '-';
-    String status = userData['status'] ?? 'Lulus / Alumni';
-    String tempatLahir = userData['tempat_lahir'] ?? '-';
-    String fotoProfil = userData['foto_profil'] ?? ''; 
-    
-    String tglLahir = '-';
-    if (userData['tanggal_lahir'] != null && userData['tanggal_lahir'].toString().isNotEmpty) {
-      try {
-        final tgl = DateTime.parse(userData['tanggal_lahir'].toString());
-        tglLahir = DateFormat('dd MMMM yyyy', 'id_ID').format(tgl);
-      } catch (_) { tglLahir = userData['tanggal_lahir'].toString(); }
-    }
-    String nisnNik = userData['nisn'] ?? '-';
-
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)), insetPadding: const EdgeInsets.all(20),
-        child: Container(
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-                decoration: BoxDecoration(color: Colors.amber.shade600, borderRadius: const BorderRadius.vertical(top: Radius.circular(24))),
-                child: Column(
-                  children: [
-                    CircleAvatar(radius: 45, backgroundColor: Colors.white, backgroundImage: fotoProfil.isNotEmpty ? NetworkImage(fotoProfil) : null, child: fotoProfil.isEmpty ? const Icon(Icons.school, size: 45, color: Colors.amber) : null), 
-                    const SizedBox(height: 16),
-                    Text(nama, textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)), const SizedBox(height: 6),
-                    Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), decoration: BoxDecoration(color: Colors.white.withOpacity(0.25), borderRadius: BorderRadius.circular(30)), child: Text('STATUS: ${status.toUpperCase()}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: 1))),
-                  ],
-                ),
-              ),
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('INFORMASI ALUMNI', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)), const SizedBox(height: 12),
-                      _buildInfoRow(Icons.badge_rounded, 'NISN', nisnNik),
-                      _buildInfoRow(Icons.school_rounded, 'Riwayat Kelas', kelas),
-                      const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Divider(color: Color(0xFFF1F5F9), thickness: 1.5)),
-                      const Text('DATA PRIBADI', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)), const SizedBox(height: 12),
-                      _buildInfoRow(Icons.cake_rounded, 'TTL', '$tempatLahir, $tglLahir'),
-                      _buildInfoRow(Icons.wc_rounded, 'Jenis Kelamin', jk),
-                      _buildInfoRow(Icons.mosque_rounded, 'Agama', agama),
-                      _buildInfoRow(Icons.phone_android_rounded, 'No. Handphone', noHp),
-                      _buildInfoRow(Icons.home_rounded, 'Alamat', alamat),
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(style: OutlinedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), padding: const EdgeInsets.symmetric(vertical: 14)), onPressed: () => Navigator.pop(ctx), child: const Text('Tutup', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold))),
-                ),
-              )
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildInfoRow(IconData icon, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.blueGrey.shade50, borderRadius: BorderRadius.circular(8)), child: Icon(icon, size: 18, color: Colors.blueGrey.shade700)), const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11)), const SizedBox(height: 2), Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF1E293B)))])),
-        ],
-      ),
-    );
+  // 🔥 DIUBAH: dari popup kecil menjadi layar detail lengkap
+  // (biodata, riwayat kelas & jadwal per tahun, rekap nilai, rekap absensi)
+  void _bukaDetailAlumni(BuildContext context, Map<String, dynamic> userData) {
+    Navigator.push(context, MaterialPageRoute(builder: (context) => DetailAlumniScreen(alumni: userData)));
   }
 
   @override
@@ -752,7 +695,7 @@ class _ArsipAlumniScreenState extends State<ArsipAlumniScreen> {
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Container(decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(8)), child: IconButton(icon: const Icon(Icons.badge, color: Colors.blue, size: 20), tooltip: 'Lihat Profil', onPressed: () => _showDetailAlumni(context, alumni))),
+                            Container(decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(8)), child: IconButton(icon: const Icon(Icons.badge, color: Colors.blue, size: 20), tooltip: 'Lihat Profil Lengkap', onPressed: () => _bukaDetailAlumni(context, alumni))),
                             const SizedBox(width: 8),
                             Container(decoration: BoxDecoration(color: Colors.green.shade50, borderRadius: BorderRadius.circular(8)), child: IconButton(icon: const Icon(Icons.analytics_rounded, color: Colors.green, size: 20), tooltip: 'Cetak Rapor Histori', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => NilaiRaporScreen(siswaId: alumni['id'].toString()))))),
                           ],

@@ -144,6 +144,81 @@ class _DetailUserScreenState extends State<DetailUserScreen> with TickerProvider
     }
   }
 
+  // 🔥 FITUR BARU: LULUSKAN SISWA -> PINDAH KE ARSIP ALUMNI
+  Future<void> _luluskanSiswa() async {
+    final konfirmasi = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(children: [Icon(Icons.workspace_premium_rounded, color: Colors.amber), SizedBox(width: 8), Text('Luluskan Siswa?')]),
+        content: Text(
+          '${widget.userData['full_name']} akan dipindahkan ke Buku Induk Alumni. '
+          'Akun tidak bisa lagi login sebagai siswa aktif, tetapi seluruh riwayat nilai, absensi, dan biodata tetap tersimpan dan dapat dilihat kembali di menu Alumni.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.amber.shade700, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Ya, Luluskan'),
+          ),
+        ],
+      ),
+    );
+    if (konfirmasi != true) return;
+
+    setState(() => _isSaving = true);
+    try {
+      final String kelasSekarang = (widget.userData['kelas'] ?? '-').toString();
+
+      // Ambil tahun ajaran aktif dari pengaturan sistem, agar riwayat kelas tahun terakhir
+      // (kelas 12) ikut tercatat sebelum siswa dinyatakan lulus.
+      String tahunAjaranAktif = '-';
+      try {
+        final pengaturan = await _supabase.from('pengaturan_sistem').select('tahun_ajaran_aktif').eq('id', 1).maybeSingle();
+        tahunAjaranAktif = pengaturan?['tahun_ajaran_aktif']?.toString() ?? '-';
+      } catch (_) {}
+
+      // Catat riwayat kelas terakhir (idempotent: skip kalau sudah pernah tercatat)
+      if (tahunAjaranAktif != '-') {
+        final existing = await _supabase
+            .from('riwayat_kelas_siswa')
+            .select('id')
+            .eq('siswa_id', widget.userData['id'])
+            .eq('tahun_ajaran', tahunAjaranAktif)
+            .maybeSingle();
+        if (existing == null) {
+          await _supabase.from('riwayat_kelas_siswa').insert({
+            'siswa_id': widget.userData['id'],
+            'kelas': kelasSekarang,
+            'tahun_ajaran': tahunAjaranAktif,
+          });
+        }
+      }
+
+      // Tandai profil sebagai Lulus / Non-Aktif
+      await _supabase.from('profiles').update({
+        'status': 'Lulus',
+        'status_aktif': false,
+      }).eq('id', widget.userData['id']);
+
+      if (!mounted) return;
+      PopupService.show(
+        context,
+        '${widget.userData['full_name']} berhasil diluluskan dan dipindahkan ke Buku Induk Alumni.',
+        isSuccess: true,
+        judul: 'Berhasil',
+        onClose: () => Navigator.pop(context, true),
+      );
+    } catch (e) {
+      if (mounted) {
+        PopupService.show(context, 'Gagal meluluskan siswa: $e', isSuccess: false, judul: 'Terjadi Kesalahan');
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
   Future<void> _hapusUser() async {
     showDialog(
       context: context,
@@ -273,7 +348,26 @@ class _DetailUserScreenState extends State<DetailUserScreen> with TickerProvider
           ],
 
           const SizedBox(height: 20),
-          _buildInputField('Status Akun', null, widget.userData['status_aktif'] == true ? 'Aktif' : 'Non-Aktif', false),
+          _buildInputField('Status Akun', null, (widget.userData['status'] ?? (widget.userData['status_aktif'] == true ? 'Aktif' : 'Non-Aktif')).toString(), false),
+
+          // 🔥 TOMBOL LULUSKAN: hanya untuk siswa yang masih Aktif, dan hanya Admin/TU yang bisa menekannya
+          if (!_isEditing && role == 'siswa' && (widget.userData['status']?.toString() ?? 'Aktif') != 'Lulus' && (_currentUserRole == 'tata_usaha' || _currentUserRole == 'admin')) ...[
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.amber.shade800,
+                  side: BorderSide(color: Colors.amber.shade400),
+                  minimumSize: const Size(0, 48),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.workspace_premium_rounded),
+                label: const Text('Luluskan Siswa Ini', style: TextStyle(fontWeight: FontWeight.bold)),
+                onPressed: _luluskanSiswa,
+              ),
+            ),
+          ],
 
           if (_isEditing) ...[
             const SizedBox(height: 32),
