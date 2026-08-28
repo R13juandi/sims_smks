@@ -22,6 +22,7 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
   bool _isSending = false;
   bool _isLoadingHistori = true;
   List<Map<String, dynamic>> _histori = [];
+  String? _errorHistori;
 
   @override
   void initState() {
@@ -39,8 +40,10 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
           .order('created_at', ascending: false)
           .limit(20);
       _histori = List<Map<String, dynamic>>.from(res as List);
+      _errorHistori = null;
     } catch (e) {
       debugPrint('Gagal memuat histori notifikasi: $e');
+      _errorHistori = 'Gagal memuat histori: $e';
     } finally {
       if (mounted) setState(() => _isLoadingHistori = false);
     }
@@ -158,7 +161,9 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
           const SizedBox(height: 12),
           _isLoadingHistori
               ? const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
-              : _histori.isEmpty
+              : _errorHistori != null
+                  ? Padding(padding: const EdgeInsets.all(20), child: Text(_errorHistori!, style: TextStyle(color: Colors.red.shade700, fontSize: 12)))
+                  : _histori.isEmpty
                   ? const Padding(padding: EdgeInsets.all(20), child: Text('Belum ada notifikasi yang dikirim.', style: TextStyle(color: Colors.grey)))
                   : Column(
                       children: _histori.map((n) {
