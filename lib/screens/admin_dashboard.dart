@@ -765,8 +765,16 @@ class _RekapAbsensiAdminScreenState extends State<RekapAbsensiAdminScreen> with 
     {'id': '07', 'nama': 'Juli'}, {'id': '08', 'nama': 'Agustus'}, {'id': '09', 'nama': 'September'},
     {'id': '10', 'nama': 'Oktober'}, {'id': '11', 'nama': 'November'}, {'id': '12', 'nama': 'Desember'},
   ];
-  final List<String> _listTahun = ['2024', '2025', '2026', '2027', '2028'];
-  final List<String> _listTahunAjaran = ['2024/2025', '2025/2026', '2026/2027', '2027/2028'];
+  // 🔥 Tahun/Tahun Ajaran dibatasi otomatis sampai yang sedang aktif saja
+  List<String> get _listTahun {
+    final currentYear = DateTime.now().year;
+    return List.generate(5, (i) => '${currentYear - 4 + i}');
+  }
+  List<String> get _listTahunAjaran {
+    final now = DateTime.now();
+    final int currentStartYear = now.month >= 7 ? now.year : now.year - 1;
+    return List.generate(4, (i) => '${currentStartYear - 3 + i}/${currentStartYear - 2 + i}');
+  }
 
   @override
   void initState() {
@@ -1186,8 +1194,13 @@ class _AdminAdministrasiScreenState extends State<AdminAdministrasiScreen> with 
   bool _isLoadingLaporan = true;
   List<Map<String, dynamic>> _listLaporanSemester = [];
   String _selectedLaporanSmt = 'Ganjil';
-  String _selectedLaporanTa = '2025/2026';
-  final List<String> _listTahunAjaran = ['2024/2025', '2025/2026', '2026/2027', '2027/2028'];
+  late String _selectedLaporanTa;
+  // 🔥 Dibatasi otomatis sampai tahun ajaran aktif saja
+  List<String> get _listTahunAjaran {
+    final now = DateTime.now();
+    final int currentStartYear = now.month >= 7 ? now.year : now.year - 1;
+    return List.generate(4, (i) => '${currentStartYear - 3 + i}/${currentStartYear - 2 + i}');
+  }
   int _totalUangMasukSemester = 0;
 
   @override

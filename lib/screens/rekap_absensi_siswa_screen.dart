@@ -54,8 +54,35 @@ class _RekapAbsensiSiswaScreenState extends State<RekapAbsensiSiswaScreen> {
       final user = _supabase.auth.currentUser;
       if (user == null) return;
 
+      // 🔥 Ambil tanggal akun ini didaftarkan (created_at), dipakai sebagai
+      // batas bawah — periode SEBELUM akun ini dibuat tidak mungkin valid
+      // milik siswa ini (misal data absensi lama sisa testing sebelum akun
+      // ini resmi dipakai), jadi otomatis disembunyikan dari pilihan.
+      DateTime? tanggalAkunDibuat;
+      try {
+        final profil = await _supabase.from('profiles').select('created_at').eq('id', user.id).maybeSingle();
+        if (profil != null && profil['created_at'] != null) {
+          tanggalAkunDibuat = DateTime.parse(profil['created_at'].toString());
+        }
+      } catch (_) {}
+
       final res = await _supabase.from('absensi').select('*').eq('siswa_id', user.id).order('tanggal', ascending: false);
-      _semuaAbsen = List<Map<String, dynamic>>.from(res);
+      List<Map<String, dynamic>> semuaAbsenMentah = List<Map<String, dynamic>>.from(res);
+
+      // 🔥 Buang baris yang tanggalnya lebih tua dari akun ini dibuat (data
+      // nyasar/sisa testing), supaya tidak ikut ditampilkan di tabel manapun.
+      if (tanggalAkunDibuat != null) {
+        final batasBawah = DateTime(tanggalAkunDibuat.year, tanggalAkunDibuat.month, 1);
+        semuaAbsenMentah = semuaAbsenMentah.where((absen) {
+          if (absen['tanggal'] == null) return false;
+          try {
+            return !DateTime.parse(absen['tanggal'].toString()).isBefore(batasBawah);
+          } catch (_) {
+            return true;
+          }
+        }).toList();
+      }
+      _semuaAbsen = semuaAbsenMentah;
 
       final Set<String> periodeSet = {};
       for (var absen in _semuaAbsen) {
