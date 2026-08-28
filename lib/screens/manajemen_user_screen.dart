@@ -629,7 +629,13 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
         }
       }
 
-      await _supabase.from('profiles').update({'status': 'Lulus', 'status_aktif': false}).eq('id', userId);
+      // 🔥 Tentukan tahun_lulus dari tahun akhir tahun_ajaran_aktif (mis. "2025/2026" -> "2026")
+      String tahunLulus = DateTime.now().year.toString();
+      if (tahunAjaranAktif != '-' && tahunAjaranAktif.contains('/')) {
+        tahunLulus = tahunAjaranAktif.split('/').last;
+      }
+
+      await _supabase.from('profiles').update({'status': 'Lulus', 'status_aktif': false, 'tahun_lulus': tahunLulus}).eq('id', userId);
 
       if (!mounted) return;
       _fetchUsersAndRole();

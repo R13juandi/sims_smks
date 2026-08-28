@@ -664,8 +664,8 @@ class _ArsipAlumniScreenState extends State<ArsipAlumniScreen> {
       if (!isLulus) return false;
 
       if (_selectedAngkatan != 'Semua Angkatan') {
-         String tahunLulus = (u['tahun_lulus'] ?? u['angkatan'] ?? u['kelas'] ?? '').toString();
-         if (!tahunLulus.contains(_selectedAngkatan)) return false;
+         String tahunLulus = (u['tahun_lulus'] ?? '').toString();
+         if (tahunLulus != _selectedAngkatan) return false;
       }
       
       if (_searchQuery.isNotEmpty) {
