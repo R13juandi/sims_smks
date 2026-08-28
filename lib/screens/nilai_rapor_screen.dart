@@ -170,32 +170,46 @@ class _NilaiRaporScreenState extends State<NilaiRaporScreen> {
 
     setState(() => _isGeneratingPdf = true);
     try {
+      // Nama Kepala Sekolah — sesuai permintaan, ditampilkan tetap/fixed.
+      const String namaKepsek = 'AGUS RAHMADANI, SE.';
+
       final pdf = pw.Document();
+      final kopSurat = await imageFromAssetBundle('assets/images/kop_surat.png');
+      final ttdStempel = await imageFromAssetBundle('assets/images/ttd_stempel.png');
+
       final nama = _biodata['full_name'] ?? '-';
       final nisn = _biodata['nisn'] ?? '-';
       final nipd = _biodata['nipd'] ?? '-';
       final kelas = _biodata['kelas'] ?? '-';
 
       pdf.addPage(
-        pw.Page(
+        pw.MultiPage(
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(32),
-          build: (context) {
+          header: (context) {
+            if (context.pageNumber > 1) return pw.SizedBox();
             return pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
+                // KOP SURAT RESMI SEKOLAH — lebar dibatasi eksplisit sesuai rasio asli
+                // gambar (760x193) supaya tidak terpotong/gepeng saat dicetak.
                 pw.Center(
-                  child: pw.Column(
-                    children: [
-                      pw.Text('LAPORAN HASIL BELAJAR (E-RAPOR)', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-                      pw.SizedBox(height: 2),
-                      pw.Text('SMK Islam Al Ayaniah', style: const pw.TextStyle(fontSize: 11)),
-                    ],
-                  ),
+                  child: pw.Image(kopSurat, width: 460, height: 460 * (193 / 760), fit: pw.BoxFit.contain),
                 ),
+                pw.SizedBox(height: 6),
+                pw.Container(height: 2.5, color: PdfColors.blue900),
                 pw.SizedBox(height: 4),
-                pw.Divider(thickness: 1.2),
-                pw.SizedBox(height: 8),
+                pw.Container(height: 0.8, color: PdfColors.blue900),
+                pw.SizedBox(height: 10),
+              ],
+            );
+          },
+          build: (context) {
+            return [
+                pw.Center(
+                  child: pw.Text('LAPORAN HASIL BELAJAR (E-RAPOR)', style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold, decoration: pw.TextDecoration.underline)),
+                ),
+                pw.SizedBox(height: 12),
 
                 // Biodata siswa
                 pw.Row(
@@ -269,22 +283,27 @@ class _NilaiRaporScreenState extends State<NilaiRaporScreen> {
                   style: pw.TextStyle(fontSize: 8, fontStyle: pw.FontStyle.italic, color: PdfColors.grey700),
                 ),
 
-                pw.SizedBox(height: 40),
+                pw.SizedBox(height: 36),
+
+                // TANDA TANGAN & STEMPEL KEPALA SEKOLAH
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.end,
                   children: [
                     pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.center,
                       children: [
-                        pw.Text('Dicetak melalui Sistem SIMS', style: const pw.TextStyle(fontSize: 9)),
-                        pw.SizedBox(height: 45),
-                        pw.Text('Wali Kelas / Admin', style: const pw.TextStyle(fontSize: 9, decoration: pw.TextDecoration.underline)),
+                        pw.Text('Tangerang, ${_formatTanggalHariIni()}', style: const pw.TextStyle(fontSize: 9)),
+                        pw.SizedBox(height: 2),
+                        pw.Text('Kepala Sekolah,', style: const pw.TextStyle(fontSize: 9)),
+                        pw.SizedBox(height: 4),
+                        pw.Image(ttdStempel, width: 90, height: 90),
+                        pw.SizedBox(height: 2),
+                        pw.Text(namaKepsek, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, decoration: pw.TextDecoration.underline)),
                       ],
                     ),
                   ],
                 ),
-              ],
-            );
+            ];
           },
         ),
       );
@@ -299,6 +318,13 @@ class _NilaiRaporScreenState extends State<NilaiRaporScreen> {
       if (mounted) setState(() => _isGeneratingPdf = false);
     }
   }
+
+  String _formatTanggalHariIni() {
+    const bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    final now = DateTime.now();
+    return '${now.day} ${bulan[now.month - 1]} ${now.year}';
+  }
+
 
   pw.Widget _pdfInfoRow(String label, String value) {
     return pw.Padding(
