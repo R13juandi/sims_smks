@@ -690,7 +690,9 @@ class _ManajemenUserScreenState extends State<ManajemenUserScreen> with TickerPr
       return nama.contains(_searchQuery) || r.contains(_searchQuery) || nisn.contains(_searchQuery) || nik.contains(_searchQuery);
     }).toList();
 
-    final listSiswa = filteredList.where((u) => u['role'] == 'siswa').toList();
+    // 🔥 Siswa yang statusnya "Lulus" (alumni) TIDAK ditampilkan di sini —
+    // khusus muncul di menu Buku Induk Alumni saja, sesuai instruksi.
+    final listSiswa = filteredList.where((u) => u['role'] == 'siswa' && u['status'] != 'Lulus').toList();
     final listGuru = filteredList.where((u) => u['role'] == 'guru' || u['role'] == 'kepsek').toList();
     final listStaff = filteredList.where((u) => u['role'] == 'tata_usaha' || u['role'] == 'admin').toList();
 

@@ -32,12 +32,44 @@ class _NilaiRaporScreenState extends State<NilaiRaporScreen> {
   String _selectedSmt = 'Ganjil';
   String _selectedTa = '';
 
-  // 🔥 Tahun ajaran dibatasi sampai tahun ajaran AKTIF saat ini saja — tidak
-  // lagi hardcode sampai tahun yang belum terjadi (dulu sampai 2027/2028).
+  // 🔥 Tahun ajaran dibatasi 2 lapis, dipilih yang PALING KETAT dari keduanya:
+  // (1) tidak boleh sebelum akun ini didaftarkan (created_at)
+  // (2) tidak boleh melebihi jumlah tahun yang mungkin dijalani sesuai
+  //     TINGKAT KELAS siswa saat ini — Kelas X maksimal 0 tahun ke belakang
+  //     (baru masuk), Kelas XI maksimal 1 tahun, Kelas XII maksimal 2 tahun.
+  // Ini supaya tetap benar walau data created_at di database kebetulan lama
+  // (misal akun testing yang dibuat jauh sebelum siswa itu "resmi" masuk).
   List<String> get _listTahunAjaran {
     final now = DateTime.now();
     final int currentStartYear = now.month >= 7 ? now.year : now.year - 1;
-    return List.generate(4, (i) => '${currentStartYear - 3 + i}/${currentStartYear - 2 + i}');
+
+    // Batas dari created_at
+    int batasDariCreatedAt = currentStartYear - 3;
+    final createdAtRaw = _biodata['created_at'];
+    if (createdAtRaw != null) {
+      try {
+        final createdAt = DateTime.parse(createdAtRaw.toString());
+        batasDariCreatedAt = createdAt.month >= 7 ? createdAt.year : createdAt.year - 1;
+      } catch (_) {}
+    }
+
+    // Batas dari tingkat kelas saat ini
+    final String kelasSekarang = (_biodata['kelas'] ?? '').toString().trim().toUpperCase();
+    final String tingkat = kelasSekarang.split(' ').first;
+    int maksimalTahunKeBelakang;
+    switch (tingkat) {
+      case 'X': maksimalTahunKeBelakang = 0; break;
+      case 'XI': maksimalTahunKeBelakang = 1; break;
+      case 'XII': maksimalTahunKeBelakang = 2; break;
+      default: maksimalTahunKeBelakang = 3; // kelas tidak dikenali, jangan terlalu ketat
+    }
+    final int batasDariTingkat = currentStartYear - maksimalTahunKeBelakang;
+
+    // Ambil yang PALING KETAT (angka tahun paling besar/paling baru)
+    int batasBawahYear = batasDariCreatedAt > batasDariTingkat ? batasDariCreatedAt : batasDariTingkat;
+    if (batasBawahYear > currentStartYear) batasBawahYear = currentStartYear;
+
+    return List.generate(currentStartYear - batasBawahYear + 1, (i) => '${batasBawahYear + i}/${batasBawahYear + i + 1}');
   }
 
   // 🔥 Semester "Genap" cuma boleh dipilih kalau memang sudah/pernah berjalan.

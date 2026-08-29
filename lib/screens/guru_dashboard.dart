@@ -184,7 +184,7 @@ class _GuruDashboardState extends State<GuruDashboard> {
       }
 
       if (_kelasDariJadwal.isNotEmpty) {
-        final siswaRes = await _supabase.from('profiles').select('id, full_name, nisn, kelas, foto_profil').eq('role', 'siswa').inFilter('kelas', _kelasDariJadwal).order('full_name', ascending: true);
+        final siswaRes = await _supabase.from('profiles').select('id, full_name, nisn, kelas, foto_profil').eq('role', 'siswa').eq('status_aktif', true).inFilter('kelas', _kelasDariJadwal).order('full_name', ascending: true);
         if (mounted) {
           _siswaPerKelas.clear();
           for (var k in _kelasDariJadwal) { _siswaPerKelas[k] = []; }
@@ -338,13 +338,19 @@ class _GuruDashboardState extends State<GuruDashboard> {
         clipBehavior: Clip.none,
         children: [
           Container(
-            width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 20),
+            width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.shade200)),
-            child: Column(
-              children: [
-                Icon(icon, color: color, size: 32), const SizedBox(height: 10),
-                Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-              ],
+            // 🔥 FittedBox: konten otomatis menyesuaikan ke ruang yang tersedia,
+            // supaya tidak overflow di HP dengan ukuran layar/rasio berbeda.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: color, size: 32), const SizedBox(height: 8),
+                  Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                ],
+              ),
             ),
           ),
           if (badgeCount > 0)
@@ -630,7 +636,7 @@ class _InputNilaiGuruScreenState extends State<InputNilaiGuruScreen> {
 
     setState(() => _isLoading = true);
     try {
-      final resSiswa = await _supabase.from('profiles').select('id, full_name, nisn').eq('role', 'siswa').eq('kelas', _selectedKelasNilai!).order('full_name', ascending: true);
+      final resSiswa = await _supabase.from('profiles').select('id, full_name, nisn').eq('role', 'siswa').eq('kelas', _selectedKelasNilai!).eq('status_aktif', true).order('full_name', ascending: true);
       final resNilaiExisting = await _supabase.from('nilai').select('id, siswa_id, nilai').eq('kelas', _selectedKelasNilai!).eq('mapel', _selectedMapelNilai!).eq('semester', _semesterBerjalan).eq('kategori', _selectedKategoriNilai!).eq('tahun_ajaran', _getTahunAjaranOtomatis());
 
       _existingNilaiIds.clear();

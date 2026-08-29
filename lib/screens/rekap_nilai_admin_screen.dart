@@ -66,7 +66,8 @@ class _RekapNilaiAdminScreenState extends State<RekapNilaiAdminScreen> {
       final res = await _supabase
           .from('profiles')
           .select('kelas')
-          .eq('role', 'siswa');
+          .eq('role', 'siswa')
+          .eq('status_aktif', true); // 🔥 alumni tidak ikut menentukan daftar kelas
           
       final Set<String> kelasSet = {};
       for (var item in res) {
@@ -97,6 +98,7 @@ class _RekapNilaiAdminScreenState extends State<RekapNilaiAdminScreen> {
           .from('profiles')
           .select('id, full_name, nisn, kelas, foto_profil')
           .eq('role', 'siswa')
+          .eq('status_aktif', true) // 🔥 alumni (Lulus) tidak ikut tampil
           .eq('kelas', kelas)
           .order('full_name', ascending: true);
           
@@ -122,6 +124,7 @@ class _RekapNilaiAdminScreenState extends State<RekapNilaiAdminScreen> {
           .from('profiles')
           .select('id, full_name, nisn')
           .eq('role', 'siswa')
+          .eq('status_aktif', true)
           .eq('kelas', _selectedKelas!);
           
       List<String> listIdSiswa = resSiswa.map((e) => e['id'].toString()).toList();

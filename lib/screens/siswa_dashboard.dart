@@ -371,13 +371,21 @@ class _SiswaDashboardState extends State<SiswaDashboard> with TickerProviderStat
       child: InkWell(
         onTap: onTap, borderRadius: BorderRadius.circular(20),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: color, size: 28)), const SizedBox(height: 12),
-              Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A), height: 1.3)),
-            ],
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+          // 🔥 FittedBox: konten otomatis menyesuaikan (scale down) ke ruang
+          // yang tersedia, supaya tidak overflow lagi di HP dengan ukuran
+          // layar/rasio berbeda (dulu ukurannya kaku/fixed, bisa kepotong
+          // 16px di sebagian device seperti yang kamu temukan).
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: color, size: 28)), const SizedBox(height: 10),
+                Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A), height: 1.3)),
+              ],
+            ),
           ),
         ),
       ),

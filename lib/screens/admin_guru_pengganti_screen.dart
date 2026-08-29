@@ -28,6 +28,10 @@ class _AdminGuruPenggantiScreenState extends State<AdminGuruPenggantiScreen> {
   List<String> _daftarKelas = ['Semua Kelas'];
   final List<String> _daftarHari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
+  // 🔥 Filter Tab Histori Selesai: Kelas + Rentang Tanggal
+  String _filterKelasHistori = 'Semua Kelas';
+  DateTimeRange? _filterTanggalHistori;
+
   // Info Semester Aktif
   String _infoSemesterAktif = '';
 
@@ -301,7 +305,17 @@ class _AdminGuruPenggantiScreenState extends State<AdminGuruPenggantiScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(Icons.info_outline_rounded, size: 16, color: Colors.blue.shade900), const SizedBox(width: 8),
-                            Text('Hanya menampilkan jadwal: $_infoSemesterAktif', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blue.shade900)),
+                            // 🔥 Dibungkus Flexible supaya tidak overflow ke kanan kalau teks
+                            // "Semester Ganjil (2026/2027)" kepanjangan untuk layar sempit.
+                            Flexible(
+                              child: Text(
+                                'Hanya menampilkan jadwal: $_infoSemesterAktif',
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blue.shade900),
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -393,10 +407,112 @@ class _AdminGuruPenggantiScreenState extends State<AdminGuruPenggantiScreen> {
                   _buildListPengganti(_penggantiListAktif, isHistoriTab: false),
 
                   // =================== TAB 3: HISTORI SELESAI ===================
-                  _buildListPengganti(_penggantiListHistori, isHistoriTab: true),
+                  _buildTabHistoriDenganFilter(),
                 ],
               ),
       ),
+    );
+  }
+
+  // 🔥 TAB HISTORI SELESAI — dengan filter Kelas + Rentang Tanggal
+  Widget _buildTabHistoriDenganFilter() {
+    // Daftar kelas untuk dropdown filter, diambil dari data histori yang benar-benar ada
+    final Set<String> kelasDalamHistori = {'Semua Kelas'};
+    for (var p in _penggantiListHistori) {
+      final targetJadwal = _jadwalList.firstWhere((j) => j['id'].toString() == p['jadwal_id'].toString(), orElse: () => {});
+      if (targetJadwal.isNotEmpty && targetJadwal['kelas'] != null) {
+        kelasDalamHistori.add(targetJadwal['kelas'].toString());
+      }
+    }
+    final daftarKelasHistori = kelasDalamHistori.toList()..sort();
+
+    // Terapkan filter
+    final filteredHistori = _penggantiListHistori.where((p) {
+      final targetJadwal = _jadwalList.firstWhere((j) => j['id'].toString() == p['jadwal_id'].toString(), orElse: () => {});
+      if (targetJadwal.isEmpty) return false;
+
+      if (_filterKelasHistori != 'Semua Kelas' && targetJadwal['kelas']?.toString() != _filterKelasHistori) {
+        return false;
+      }
+
+      if (_filterTanggalHistori != null) {
+        try {
+          final tgl = DateTime.parse(p['tanggal'].toString());
+          if (tgl.isBefore(_filterTanggalHistori!.start) || tgl.isAfter(_filterTanggalHistori!.end.add(const Duration(days: 1)))) {
+            return false;
+          }
+        } catch (_) {}
+      }
+      return true;
+    }).toList();
+
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          color: Colors.white,
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(10)),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: daftarKelasHistori.contains(_filterKelasHistori) ? _filterKelasHistori : 'Semua Kelas',
+                          isExpanded: true,
+                          icon: const Icon(Icons.keyboard_arrow_down, size: 20),
+                          items: daftarKelasHistori.map((k) => DropdownMenuItem(value: k, child: Text(k, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)))).toList(),
+                          onChanged: (val) { if (val != null) setState(() => _filterKelasHistori = val); },
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: InkWell(
+                      onTap: () async {
+                        final picked = await showDateRangePicker(
+                          context: context,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime.now().add(const Duration(days: 365)),
+                          initialDateRange: _filterTanggalHistori,
+                        );
+                        if (picked != null) setState(() => _filterTanggalHistori = picked);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                        decoration: BoxDecoration(color: const Color(0xFFF1F5F9), borderRadius: BorderRadius.circular(10)),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _filterTanggalHistori == null
+                                    ? 'Tgl/Bulan/Tahun'
+                                    : '${DateFormat('dd/MM/yy').format(_filterTanggalHistori!.start)} - ${DateFormat('dd/MM/yy').format(_filterTanggalHistori!.end)}',
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: _filterTanggalHistori == null ? Colors.grey.shade600 : Colors.black87),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const Icon(Icons.calendar_month_rounded, size: 18, color: Colors.grey),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_filterTanggalHistori != null) ...[
+                    IconButton(icon: const Icon(Icons.clear_rounded, color: Colors.red, size: 20), onPressed: () => setState(() => _filterTanggalHistori = null)),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: _buildListPengganti(filteredHistori, isHistoriTab: true)),
+      ],
     );
   }
 

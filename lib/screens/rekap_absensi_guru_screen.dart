@@ -140,11 +140,24 @@ class _RekapAbsensiGuruScreenState extends State<RekapAbsensiGuruScreen> {
         if (k.isNotEmpty) setK1.add(k);
       }
 
-      final resSiswa = await _supabase
-          .from('profiles')
-          .select('id, full_name, kelas, nisn')
-          .eq('role', 'siswa')
-          .order('full_name', ascending: true);
+      // 🔥 Tentukan kelas yang BENAR-BENAR diajar guru ini (dari tabel jadwal),
+      // supaya guru tidak melihat kelas yang bukan dia ajar sama sekali.
+      final resJadwalGuru = await _supabase.from('jadwal').select('kelas').ilike('guru_pengampu', '%$_namaGuruLogin%');
+      final Set<String> kelasDiajarGuru = {};
+      for (var j in resJadwalGuru) {
+        final k = (j['kelas'] ?? '').toString().trim();
+        if (k.isNotEmpty) kelasDiajarGuru.add(k);
+      }
+
+      final resSiswa = kelasDiajarGuru.isEmpty
+          ? <Map<String, dynamic>>[]
+          : List<Map<String, dynamic>>.from(await _supabase
+              .from('profiles')
+              .select('id, full_name, kelas, nisn')
+              .eq('role', 'siswa')
+              .eq('status_aktif', true) // 🔥 alumni (Lulus) tidak ikut tampil
+              .inFilter('kelas', kelasDiajarGuru.toList())
+              .order('full_name', ascending: true));
 
       final resSemuaAbsen = await _supabase
           .from('absensi')

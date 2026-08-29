@@ -54,34 +54,56 @@ class _RekapAbsensiSiswaScreenState extends State<RekapAbsensiSiswaScreen> {
       final user = _supabase.auth.currentUser;
       if (user == null) return;
 
-      // 🔥 Ambil tanggal akun ini didaftarkan (created_at), dipakai sebagai
-      // batas bawah — periode SEBELUM akun ini dibuat tidak mungkin valid
-      // milik siswa ini (misal data absensi lama sisa testing sebelum akun
-      // ini resmi dipakai), jadi otomatis disembunyikan dari pilihan.
-      DateTime? tanggalAkunDibuat;
-      try {
-        final profil = await _supabase.from('profiles').select('created_at').eq('id', user.id).maybeSingle();
-        if (profil != null && profil['created_at'] != null) {
-          tanggalAkunDibuat = DateTime.parse(profil['created_at'].toString());
+      // 🔥 Ambil tanggal akun ini didaftarkan (created_at) DAN kelas saat ini,
+      // dipakai sebagai 2 lapis pembatas (diambil yang PALING KETAT):
+      // (1) periode sebelum akun ini dibuat tidak mungkin valid
+      // (2) periode yang melebihi jumlah tahun wajar sesuai tingkat kelas
+      //     (Kelas X maksimal 0 tahun ke belakang, XI maksimal 1, XII maksimal 2)
+      //     -- ini jaga-jaga kalau created_at di database kebetulan tidak akurat
+      //     (misal akun testing yang dibuat jauh sebelum siswa "resmi" masuk).
+      DateTime batasBawahFinal;
+      {
+        final now = DateTime.now();
+        final int currentStartYear = now.month >= 7 ? now.year : now.year - 1;
+
+        DateTime? tanggalAkunDibuat;
+        try {
+          final profil = await _supabase.from('profiles').select('created_at, kelas').eq('id', user.id).maybeSingle();
+          if (profil != null && profil['created_at'] != null) {
+            tanggalAkunDibuat = DateTime.parse(profil['created_at'].toString());
+          }
+          final String kelasSekarang = (profil?['kelas'] ?? '').toString().trim().toUpperCase();
+          final String tingkat = kelasSekarang.split(' ').first;
+          int maksimalTahunKeBelakang;
+          switch (tingkat) {
+            case 'X': maksimalTahunKeBelakang = 0; break;
+            case 'XI': maksimalTahunKeBelakang = 1; break;
+            case 'XII': maksimalTahunKeBelakang = 2; break;
+            default: maksimalTahunKeBelakang = 3;
+          }
+          final DateTime batasDariTingkat = DateTime(currentStartYear - maksimalTahunKeBelakang, 7, 1);
+          final DateTime batasDariCreatedAt = tanggalAkunDibuat != null
+              ? DateTime(tanggalAkunDibuat.year, tanggalAkunDibuat.month, 1)
+              : DateTime(currentStartYear - 3, 7, 1);
+          // Ambil yang lebih baru (lebih ketat) di antara keduanya
+          batasBawahFinal = batasDariCreatedAt.isAfter(batasDariTingkat) ? batasDariCreatedAt : batasDariTingkat;
+        } catch (_) {
+          batasBawahFinal = DateTime(currentStartYear - 3, 7, 1);
         }
-      } catch (_) {}
+      }
 
       final res = await _supabase.from('absensi').select('*').eq('siswa_id', user.id).order('tanggal', ascending: false);
       List<Map<String, dynamic>> semuaAbsenMentah = List<Map<String, dynamic>>.from(res);
 
-      // 🔥 Buang baris yang tanggalnya lebih tua dari akun ini dibuat (data
-      // nyasar/sisa testing), supaya tidak ikut ditampilkan di tabel manapun.
-      if (tanggalAkunDibuat != null) {
-        final batasBawah = DateTime(tanggalAkunDibuat.year, tanggalAkunDibuat.month, 1);
-        semuaAbsenMentah = semuaAbsenMentah.where((absen) {
-          if (absen['tanggal'] == null) return false;
-          try {
-            return !DateTime.parse(absen['tanggal'].toString()).isBefore(batasBawah);
-          } catch (_) {
-            return true;
-          }
-        }).toList();
-      }
+      // 🔥 Buang baris yang tanggalnya lebih tua dari batas final di atas
+      semuaAbsenMentah = semuaAbsenMentah.where((absen) {
+        if (absen['tanggal'] == null) return false;
+        try {
+          return !DateTime.parse(absen['tanggal'].toString()).isBefore(batasBawahFinal);
+        } catch (_) {
+          return true;
+        }
+      }).toList();
       _semuaAbsen = semuaAbsenMentah;
 
       final Set<String> periodeSet = {};

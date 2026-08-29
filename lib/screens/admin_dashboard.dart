@@ -11,7 +11,6 @@ import '../login_screen.dart';
 import 'rekap_nilai_admin_screen.dart';
 import 'tambah_user_screen.dart';
 import 'manajemen_user_screen.dart';
-import 'seeder_database_screen.dart';
 import 'manajemen_jadwal_screen.dart';
 import 'nilai_rapor_screen.dart';
 import 'admin_guru_pengganti_screen.dart';
@@ -588,11 +587,6 @@ class _AdminDashboardState extends State<AdminDashboard> with TickerProviderStat
           _buildMenuButton(Icons.analytics_rounded, 'Laporan Akumulasi Absensi', 'Lihat dan cetak rekap kehadiran siswa per bulan & semester', Colors.blue.shade600, () => Navigator.push(context, MaterialPageRoute(builder: (context) => RekapAbsensiAdminScreen(userRole: _currentUserRole)))), const SizedBox(height: 16),
         ],
 
-        // Seeder / Kelola Database: HANYA Admin (use case Admin eksklusif, Tabel 4.20)
-        if (!isKepsek && !isTataUsaha) ...[
-          _buildMenuButton(Icons.storage_rounded, 'Seeder / Kelola Database', 'Isi data awal & kelola konfigurasi dasar sistem', Colors.brown.shade400, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const DatabaseSeederScreen()))), const SizedBox(height: 16),
-        ],
-
         // Kirim Notifikasi: HANYA Admin (aksi tulis, bukan untuk Kepsek/TU)
         if (!isKepsek && !isTataUsaha) ...[
           _buildMenuButton(Icons.campaign_rounded, 'Kirim Notifikasi', 'Kirim info rapat/libur ke seluruh pengguna aplikasi', Colors.deepPurple.shade400, () => Navigator.push(context, MaterialPageRoute(builder: (context) => const NotifikasiScreen()))),
@@ -1154,7 +1148,7 @@ class _RekapAbsensiAdminScreenState extends State<RekapAbsensiAdminScreen> with 
                 padding: const EdgeInsets.all(20), color: Colors.white,
                 child: Row(
                   children: [
-                    Expanded(flex: 1, child: DropdownButtonFormField<String>(value: _selectedSmt, decoration: InputDecoration(labelText: 'Semester', filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)), items: ['Ganjil', 'Genap'].map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontWeight: FontWeight.bold)))).toList(), onChanged: (val) { if (val != null) { setState(() => _selectedSmt = val); _fetchRekapSemester(); } })),
+                    Expanded(flex: 1, child: DropdownButtonFormField<String>(value: _selectedSmt, isExpanded: true, decoration: InputDecoration(labelText: 'Semester', labelStyle: const TextStyle(fontSize: 12), filled: true, fillColor: const Color(0xFFF1F5F9), contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)), items: ['Ganjil', 'Genap'].map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis))).toList(), onChanged: (val) { if (val != null) { setState(() => _selectedSmt = val); _fetchRekapSemester(); } })),
                     const SizedBox(width: 16),
                     Expanded(flex: 2, child: DropdownButtonFormField<String>(value: _selectedTaSmt, decoration: InputDecoration(labelText: 'Tahun Ajaran', filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)), items: _listTahunAjaran.map((t) => DropdownMenuItem(value: t, child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold)))).toList(), onChanged: (val) { if (val != null) { setState(() => _selectedTaSmt = val); _fetchRekapSemester(); } })),
                   ],
@@ -1227,7 +1221,8 @@ class _AdminAdministrasiScreenState extends State<AdminAdministrasiScreen> with 
   Future<void> _fetchDataAwal() async {
     setState(() => _isLoading = true);
     try {
-      final resSiswa = await _supabase.from('profiles').select('*').eq('role', 'siswa').order('full_name', ascending: true);
+      // 🔥 Hanya siswa AKTIF (bukan alumni/Lulus) yang boleh muncul di sini
+      final resSiswa = await _supabase.from('profiles').select('*').eq('role', 'siswa').eq('status_aktif', true).order('full_name', ascending: true);
       final resPending = await _supabase.from('pembayaran').select('*').eq('status', 'Pending').order('created_at', ascending: false);
       if (mounted) { setState(() { _listSiswa = List<Map<String, dynamic>>.from(resSiswa); _listVerifikasi = List<Map<String, dynamic>>.from(resPending); _isLoading = false; }); }
     } catch (e) {
@@ -1435,7 +1430,7 @@ class _AdminAdministrasiScreenState extends State<AdminAdministrasiScreen> with 
             children: [
               Row(
                 children: [
-                  Expanded(flex: 1, child: DropdownButtonFormField<String>(value: _selectedLaporanSmt, decoration: InputDecoration(labelText: 'Semester', filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)), items: ['Ganjil', 'Genap'].map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontWeight: FontWeight.bold)))).toList(), onChanged: (val) { if (val != null) { setState(() => _selectedLaporanSmt = val); _fetchLaporanSemester(); } })),
+                  Expanded(flex: 1, child: DropdownButtonFormField<String>(value: _selectedLaporanSmt, isExpanded: true, decoration: InputDecoration(labelText: 'Semester', labelStyle: const TextStyle(fontSize: 12), filled: true, fillColor: const Color(0xFFF1F5F9), contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)), items: ['Ganjil', 'Genap'].map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis))).toList(), onChanged: (val) { if (val != null) { setState(() => _selectedLaporanSmt = val); _fetchLaporanSemester(); } })),
                   const SizedBox(width: 16),
                   Expanded(flex: 2, child: DropdownButtonFormField<String>(value: _selectedLaporanTa, decoration: InputDecoration(labelText: 'Tahun Ajaran', filled: true, fillColor: const Color(0xFFF1F5F9), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none)), items: _listTahunAjaran.map((t) => DropdownMenuItem(value: t, child: Text(t, style: const TextStyle(fontWeight: FontWeight.bold)))).toList(), onChanged: (val) { if (val != null) { setState(() => _selectedLaporanTa = val); _fetchLaporanSemester(); } })),
                 ],
